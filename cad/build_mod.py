@@ -61,8 +61,12 @@ from OCP.ShapeFix import ShapeFix_Shape
 # ---------------------------------------------------------------------------
 # Paths & Master Parameters
 # ---------------------------------------------------------------------------
-UPLOAD_DIR = r"C:/Users/Acer/.gemini/antigravity/brain/7ed88930-af45-4779-be02-b92b0c276c07/.user_uploaded"
+UPLOAD_DIR = os.environ.get(
+    "VXE_SRC_DIR",
+    r"C:/Users/Acer/.gemini/antigravity/brain/7ed88930-af45-4779-be02-b92b0c276c07/.user_uploaded",
+)
 PCB_STEP = os.path.join(UPLOAD_DIR, "media_1796389493099_35392d0b.step")
+PCB_SE_STEP = os.path.join(UPLOAD_DIR, "media_1796791484733_80e8517c.step")
 OP1_STEP = os.path.join(UPLOAD_DIR, "media_1796389664331_a093dc64.stp")
 
 OUT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -74,19 +78,22 @@ DZ_OP1 = 0.80
 DY_PCB = 2.50
 DZ_PCB = 6.20
 
-# Derived PCB feature coordinates in Master Frame
+# Derived PCB feature coordinates in Master Frame (VXE R1 Pro & VXE R1 SE)
 PCB_BOSS_FRONT = (8.426, -19.667 + DY_PCB)    # (+8.426, -17.167)
 PCB_BOSS_REAR_L = (15.268, 9.608 + DY_PCB)    # (+15.268, +12.108)
 PCB_BOSS_REAR_R = (-15.732, 9.608 + DY_PCB)   # (-15.732, +12.108)
+PCB_SE_BOSS_REAR_L = (15.268, 11.608 + DY_PCB)  # (+15.268, +14.108)
+PCB_SE_BOSS_REAR_R = (-15.732, 11.608 + DY_PCB) # (-15.732, +14.108)
 SWITCH_PLUNGER_X = 16.850
 SWITCH_PLUNGER_Y = -37.882 + DY_PCB           # -35.382
 SWITCH_TOP_Z = 7.800 + DZ_PCB                 # 14.000
-LENS_OPTICAL_CENTER = (0.000, 2.700 + DY_PCB) # (0.000, +5.200)
+LENS_OPTICAL_CENTER = (0.000, 4.200)
+LENS_OPTICAL_CENTER_SE = (0.000, 5.250)
 
 # Shell <-> Base fastener & PTFE dot-skate coordinates
 SHELL_SCREWS_FRONT = [(17.50, -46.50), (-17.50, -46.50)]
 SHELL_SCREWS_REAR = [(19.50, 36.00), (-19.50, 36.00)]
-SKATE_PADS = [(16.50, -40.00), (-16.50, -40.00), (15.50, 44.00), (-15.50, 44.00)]
+SKATE_PADS = [(17.50, -38.50), (-17.50, -38.50), (15.50, 44.00), (-15.50, 44.00)]
 
 # Upper Side-Button Daughterboard & Thumb Paddles (for side-button shell variant)
 UPPER_PCB_Z = 23.500
@@ -96,12 +103,12 @@ MB5_PLUNGER_CENTER = (24.300, -16.000, 20.500)
 MB4_PLUNGER_CENTER = (24.300, 0.900, 20.700)
 
 # 0.4 mm FDM nozzle tolerances
-PILOT_HOLE_D = 1.88       # M2 self-tapping boss ID
+PILOT_HOLE_D = 1.78       # M2 self-tapping boss ID (tuned for MJF PA12 + FDM)
 CLEARANCE_HOLE_D = 2.40   # M2 clearance through-hole
 COUNTERBORE_D = 4.60      # M2 pan-head counterbore
 COUNTERBORE_DEPTH = 1.05
 SHELL_BOTTOM_Z = 1.20     # Shell bottom flat trim plane
-BASE_RIM_TOP_Z = 1.12     # 0.08 mm seam clearance below shell
+BASE_RIM_TOP_Z = 1.00     # 0.20 mm seam clearance below shell (FDM tolerance)
 LENS_HOLDER_Z0 = 0.25     # 0.25 mm recessed above Z=0 skate plane
 
 
@@ -367,13 +374,38 @@ def build_op1_hex_shell(op1_solids, with_sidebuttons=False):
     # Build watertight symmetric triggers from Solid 2 (+X)
     t_neg = t_pos.mirror(Plane.YZ)
 
+    # Cut LMB/RMB nose center gap (0.50 -> 1.10 mm) & outer trigger skirt lateral clearance (0.50 -> ~1.05 mm)
+    nose_gap_cutter = Box(1.10, 22.0, 25.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+        Location((0.0, -52.0, 8.0))
+    )
+    with BuildSketch(Plane.XY) as side_rel_sk:
+        BdPolygon(
+            (25.20, -53.0),
+            (23.60, -51.5),
+            (23.70, -50.0),
+            (23.82, -48.0),
+            (23.97, -45.0),
+            (24.11, -40.0),
+            (24.13, -35.0),
+            (24.03, -30.0),
+            (23.81, -25.0),
+            (23.47, -20.0),
+            (23.01, -15.0),
+            (22.10, -12.5),
+            (32.00, -12.5),
+            (32.00, -53.0),
+            align=None,
+        )
+    side_rel_pos = extrude(side_rel_sk.sketch, amount=26.0).moved(Location((0, 0, 8.0)))
+    side_rel_neg = side_rel_pos.mirror(Plane.YZ)
+
     # Lengthen scroll wheel slot cleanly between triggers: X=[-4.15, +4.15], Y=[-46.0, -18.0]
     with BuildSketch(Plane.XY) as scr_sk2:
         with Locations((0, -32.0)):
             SlotOverall(width=28.0, height=8.30, rotation=90)  # X width=8.30 (±4.15), Y=[-46.0..-18.0]
     scroll_cutter = extrude(scr_sk2.sketch, amount=30.0).moved(Location((0, 0, 10.0)))
-    t_pos = fast_cut(t_pos, [scroll_cutter])
-    t_neg = fast_cut(t_neg, [scroll_cutter])
+    t_pos = fast_cut(t_pos, [scroll_cutter, nose_gap_cutter, side_rel_pos])
+    t_neg = fast_cut(t_neg, [scroll_cutter, nose_gap_cutter, side_rel_neg])
 
     # Build living-hinge flex straps connecting triggers to body_sym across Y=[-15.2, -10.2]
     # Bridge spans X=±[6.5, 17.5] (11 mm wide), sloped to match roof curvature and recessed
@@ -390,7 +422,7 @@ def build_op1_hex_shell(op1_solids, with_sidebuttons=False):
         hinge_parts[sign] = strap
 
     # Build LMB & RMB click plungers at (±16.850, -35.382)
-    # Bottom pad Z=[14.08, 15.40] (0.08 mm pre-travel above switch plunger top at Z=14.000)
+    # Bottom pad Z=[14.15, 15.40] (0.15 mm pre-travel above switch plunger top at Z=14.000)
     # Cruciform upper stem overlaps pad (starting at Z=14.60) and fuses into trigger underside (Z~21.0..21.5)
     plunger_parts = {}
     for sign in (1.0, -1.0):
@@ -405,7 +437,7 @@ def build_op1_hex_shell(op1_solids, with_sidebuttons=False):
                 align=None,
             )
             fillet(pad_sk.vertices(), radius=0.6)
-        pad = extrude(pad_sk.sketch, amount=1.32).moved(Location((0, 0, 14.08)))
+        pad = extrude(pad_sk.sketch, amount=1.25).moved(Location((0, 0, 14.15)))
         rib_y = Box(1.8, 4.6, 8.2, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(Location((px, py, 14.60)))
         rib_x = Box(4.6, 1.8, 8.2, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(Location((px, py, 14.60)))
         # Align.MIN puts rotation pivot right on the cut face at Z=21.45 (safely inside trigger skin 21.0..21.85)
@@ -423,21 +455,36 @@ def build_op1_hex_shell(op1_solids, with_sidebuttons=False):
     boss_holes = []
     for bx, by in SHELL_SCREWS_FRONT:
         sign = 1.0 if bx > 0 else -1.0
-        post = Cylinder(radius=2.45, height=7.50, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+        post = Cylinder(radius=2.35, height=8.20, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
             Location((bx, by, 2.00))
         )
-        # Lateral gusset fin connecting post outward to side wall (|X| = 17.5 -> 24.3)
-        with BuildSketch(Plane.XZ) as fin_sk:
+        upper_collar = Cylinder(radius=2.95, height=6.65, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((bx, by, 3.55))
+        )
+        # Two-tier wall-anchor gusset (starts at Z=3.55 to clear base locating collar Z=3.30)
+        with BuildSketch(Plane.XZ) as fin_wide_sk:
             BdPolygon(
-                (bx, 2.00),
-                (bx + 3.6 * sign, 2.00),
-                (bx + 6.2 * sign, 5.50),
-                (bx + 6.6 * sign, 9.50),
-                (bx, 9.50),
+                (bx, 3.55),
+                (bx + 4.4 * sign, 3.55),
+                (bx + 5.6 * sign, 5.50),
+                (bx + 6.3 * sign, 7.50),
+                (bx + 6.8 * sign, 10.20),
+                (bx, 10.20),
                 align=None,
             )
-        fin_ext = extrude(fin_sk.sketch, amount=2.20, both=True).moved(Location((0, by, 0)))
-        boss_solids.extend([post, fin_ext])
+        fin_wide = extrude(fin_wide_sk.sketch, amount=2.80, both=True).moved(Location((0, by, 0)))
+        with BuildSketch(Plane.XZ) as fin_core_sk:
+            BdPolygon(
+                (bx, 3.55),
+                (bx + 5.8 * sign, 3.55),
+                (bx + 6.6 * sign, 5.50),
+                (bx + 7.2 * sign, 7.50),
+                (bx + 7.6 * sign, 10.20),
+                (bx, 10.20),
+                align=None,
+            )
+        fin_core = extrude(fin_core_sk.sketch, amount=1.60, both=True).moved(Location((0, by, 0)))
+        boss_solids.extend([post, upper_collar, fin_wide, fin_core])
         hole = Cylinder(radius=PILOT_HOLE_D / 2.0, height=7.00, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
             Location((bx, by, 1.90))
         )
@@ -445,20 +492,35 @@ def build_op1_hex_shell(op1_solids, with_sidebuttons=False):
 
     for bx, by in SHELL_SCREWS_REAR:
         sign = 1.0 if bx > 0 else -1.0
-        post = Cylinder(radius=2.45, height=9.00, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+        post = Cylinder(radius=2.35, height=9.50, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
             Location((bx, by, 2.00))
         )
-        with BuildSketch(Plane.XZ) as fin_sk:
+        upper_collar = Cylinder(radius=3.10, height=7.95, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((bx, by, 3.55))
+        )
+        with BuildSketch(Plane.XZ) as fin_wide_sk:
             BdPolygon(
-                (bx, 2.00),
-                (bx + 5.5 * sign, 2.00),
+                (bx, 3.55),
+                (bx + 6.5 * sign, 3.55),
                 (bx + 7.8 * sign, 6.00),
-                (bx + 7.2 * sign, 11.00),
-                (bx, 11.00),
+                (bx + 7.6 * sign, 9.00),
+                (bx + 6.2 * sign, 11.50),
+                (bx, 11.50),
                 align=None,
             )
-        fin_ext = extrude(fin_sk.sketch, amount=2.20, both=True).moved(Location((0, by, 0)))
-        boss_solids.extend([post, fin_ext])
+        fin_wide = extrude(fin_wide_sk.sketch, amount=3.60, both=True).moved(Location((0, by, 0)))
+        with BuildSketch(Plane.XZ) as fin_core_sk:
+            BdPolygon(
+                (bx, 3.55),
+                (bx + 7.8 * sign, 3.55),
+                (bx + 8.9 * sign, 6.00),
+                (bx + 8.4 * sign, 9.00),
+                (bx + 7.6 * sign, 11.50),
+                (bx, 11.50),
+                align=None,
+            )
+        fin_core = extrude(fin_core_sk.sketch, amount=1.80, both=True).moved(Location((0, by, 0)))
+        boss_solids.extend([post, upper_collar, fin_wide, fin_core])
         hole = Cylinder(radius=PILOT_HOLE_D / 2.0, height=8.20, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
             Location((bx, by, 1.90))
         )
@@ -474,30 +536,33 @@ def build_op1_hex_shell(op1_solids, with_sidebuttons=False):
         # (1) Upper side-button PCB bosses at (-1.060, -10.600) and (+19.640, +18.490), flat at Z=23.500
         fx_u, fy_u = UPPER_BOSS_FRONT
         front_upper_post = Cylinder(
-            radius=2.10, height=9.45, align=(Align.CENTER, Align.CENTER, Align.MIN)
+            radius=2.75, height=9.55, align=(Align.CENTER, Align.CENTER, Align.MIN)
         ).moved(Location((fx_u, fy_u, UPPER_PCB_Z)))
-        # Keep trigger gap (Y=-12.89..-12.39) clear near roof and gusset slightly backward into roof
-        front_gap_clear = Box(6.0, 4.0, 5.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
-            Location((fx_u, -14.0, 29.20))
+        # Keep trigger gap (Y=-12.89..-12.39) clear near roof and anchor with rearward spine + transverse roof cross-rib
+        front_gap_clear = Box(8.0, 4.0, 6.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((fx_u, -14.1, 28.50))
         )
-        front_roof_fin = Box(2.4, 3.8, 4.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
-            Location((fx_u, -8.8, 29.20))
+        front_roof_spine = Box(3.6, 6.2, 7.6, align=(Align.CENTER, Align.MIN, Align.MIN)).moved(
+            Location((fx_u, -10.6, 25.80))
         )
-        front_upper_post = fast_cut(fast_fuse([front_upper_post, front_roof_fin]), [front_gap_clear])
+        front_roof_cross = Box(7.4, 2.8, 4.9, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((fx_u, -9.0, 28.10))
+        )
+        front_upper_post = fast_cut(fast_fuse([front_upper_post, front_roof_spine, front_roof_cross]), [front_gap_clear])
 
         rx_u, ry_u = UPPER_BOSS_REAR
         rear_upper_post = Cylinder(
-            radius=2.10, height=7.80, align=(Align.CENTER, Align.CENTER, Align.MIN)
+            radius=2.75, height=7.80, align=(Align.CENTER, Align.CENTER, Align.MIN)
         ).moved(Location((rx_u, ry_u, UPPER_PCB_Z)))
-        # Slope top cleanly inside OP1 shoulder (33 deg around Y, 0.4+ mm inside outer skin)
+        # Slope top cleanly inside OP1 shoulder (33 deg around Y, 0.3+ mm inside outer skin)
         rear_top_cut = (
-            Box(8.0, 8.0, 8.0, align=(Align.CENTER, Align.CENTER, Align.MIN))
+            Box(12.0, 10.0, 10.0, align=(Align.CENTER, Align.CENTER, Align.MIN))
             .rotate(Axis.Y, 33.0)
-            .moved(Location((rx_u, ry_u, 29.90)))
+            .moved(Location((rx_u, ry_u, 29.60)))
         )
-        # Lateral gusset into +X shoulder wall (X = 19.64 -> 24.55 at Z=24.2..26.4, strictly inside X_out=25.75)
-        rear_side_gusset = Box(4.9, 2.0, 2.2, align=(Align.MIN, Align.CENTER, Align.MIN)).moved(
-            Location((rx_u, ry_u, 24.20))
+        # Chunky full-height shoulder anchor block into +X wall (X=19.64..24.84, Y=16.59..20.39, Z=24.00..29.60)
+        rear_side_gusset = Box(5.2, 3.8, 5.6, align=(Align.MIN, Align.CENTER, Align.MIN)).moved(
+            Location((rx_u, ry_u, 24.00))
         )
         rear_upper_post = fast_cut(fast_fuse([rear_upper_post, rear_side_gusset]), [rear_top_cut])
 
@@ -536,12 +601,12 @@ def build_op1_hex_shell(op1_solids, with_sidebuttons=False):
 
         extra_add.extend([front_upper_post, rear_upper_post, mb5_cap, mb4_cap, mb5_plunger, mb4_plunger])
 
-        # (3) Curved living-hinge U-slots following the OP1 arch (R=0.30 mm rounded hinge roots) + normal-angled divider
-        slot_top = _make_curved_slot_cutter(+2.50, y0=-21.20, y1=7.70, half_w=0.30, x0=25.25, x1=31.60)
-        slot_bot = _make_curved_slot_cutter(-2.50, y0=-21.20, y1=7.70, half_w=0.30, x0=25.25, x1=31.60)
+        # (3) Curved living-hinge U-slots following the OP1 arch (0.90 mm slots, R=0.45 mm roots) + 1.20 mm divider
+        slot_top = _make_curved_slot_cutter(+2.65, y0=-21.20, y1=7.70, half_w=0.45, x0=25.25, x1=31.60)
+        slot_bot = _make_curved_slot_cutter(-2.65, y0=-21.20, y1=7.70, half_w=0.45, x0=25.25, x1=31.60)
         ang_mid = math.degrees(math.atan(_sb_arch_slope(-8.00)))
         slot_mid = (
-            Box(6.35, 0.85, 5.80, align=(Align.MIN, Align.CENTER, Align.CENTER))
+            Box(6.35, 1.20, 6.20, align=(Align.MIN, Align.CENTER, Align.CENTER))
             .rotate(Axis.X, ang_mid)
             .moved(Location((25.25, -8.00, _sb_arch_z(-8.00))))
         )
@@ -630,10 +695,18 @@ def build_op1_hex_shell(op1_solids, with_sidebuttons=False):
 # ---------------------------------------------------------------------------
 # 2. Build OP1 Skeletal Base
 # ---------------------------------------------------------------------------
-def build_op1_skeletal_base(body_sym):
-    """Build OP1-matched open-truss skeletal base frame with zero overhangs where possible."""
+def build_op1_skeletal_base(body_sym, variant="r1pro"):
+    """Build OP1-matched open-truss skeletal base frame for VXE R1 Pro ('r1pro') or R1 SE ('r1se')."""
     t0 = time.time()
-    print("[2/3] Building op1_skeletal_base...")
+    is_se = (variant == "r1se")
+    base_name = "op1_skeletal_base_r1se" if is_se else "op1_skeletal_base"
+    print(f"[Base] Building {base_name}...")
+
+    rear_l = PCB_SE_BOSS_REAR_L if is_se else PCB_BOSS_REAR_L
+    rear_r = PCB_SE_BOSS_REAR_R if is_se else PCB_BOSS_REAR_R
+    ry_rear = rear_l[1]  # 14.108 for SE, 12.108 for Pro
+    py_f = ry_rear - 5.308  # 8.80 for SE, 6.80 for Pro
+    py_r = ry_rear + 5.292  # 19.40 for SE, 17.40 for Pro
 
     # Extract exact OP1 perimeter polygon at SHELL_BOTTOM_Z = 1.20 mm (from pre-USB-cut body_raw_sym)
     m_body = shape_to_trimesh(body_sym, tolerance=0.015)
@@ -644,12 +717,12 @@ def build_op1_skeletal_base(body_sym):
     outer_poly = unary_union([outer_poly, Polygon([(-x, y) for x, y in outer_poly.exterior.coords])]).buffer(0).simplify(0.08, preserve_topology=True)
     inner_poly = unary_union([inner_poly, Polygon([(-x, y) for x, y in inner_poly.exterior.coords])]).buffer(0).simplify(0.08, preserve_topology=True)
 
-    # Outer base flange (Z = 0.00 .. 1.12 mm) matching OP1 silhouette
+    # Outer base flange (Z = 0.00 .. 1.00 mm) matching OP1 silhouette
     rim_ring_poly = outer_poly.difference(outer_poly.buffer(-1.85)).buffer(0)
-    # Inner locating step lip (Z = 1.02 .. 1.90 mm) sitting 0.45 mm inside shell inner wall at Z=1.20
-    lip_ring_poly = inner_poly.buffer(-0.45).difference(inner_poly.buffer(-1.35)).buffer(0)
+    # Inner locating step lip (Z = 0.90 .. 2.28 mm) sitting 0.40 mm inside shell inner wall at Z=1.20
+    lip_ring_poly = inner_poly.buffer(-0.40).difference(inner_poly.buffer(-1.30)).buffer(0)
 
-    inner_lip = fast_fuse([extrude(f, amount=0.88).moved(Location((0, 0, BASE_RIM_TOP_Z - 0.10))) for f in shapely_poly_to_faces(lip_ring_poly)])
+    inner_lip = fast_fuse([extrude(f, amount=1.38).moved(Location((0, 0, BASE_RIM_TOP_Z - 0.10))) for f in shapely_poly_to_faces(lip_ring_poly)])
 
     # Cut front USB-C cable corridor (X=[-6.2, +6.4], Y < -44.0, Z > 0.85)
     usb_lip_cut = Box(12.6, 20.0, 6.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
@@ -661,7 +734,6 @@ def build_op1_skeletal_base(body_sym):
     truss_polys = []
 
     def add_strut(p1, p2, width=2.1):
-        from shapely.geometry import LineString
         truss_polys.append(LineString([p1, p2]).buffer(width / 2.0, cap_style=1))
 
     # 4 Skate pad circles (D=8.7 mm) & 4 Screw pad circles (D=6.2 mm)
@@ -677,43 +749,57 @@ def build_op1_skeletal_base(body_sym):
         add_strut((sign * 19.2, -38.4), (sign * 19.2, -32.4), 1.6)
         add_strut((sign * 14.4, -35.38), (sign * 19.2, -35.38), 2.0)
 
-    # Central sensor window perimeter frame (open inside X=[-12.2, +12.2], Y=[-7.0, +18.5])
-    win_outer = Polygon([(-14.2, -9.0), (14.2, -9.0), (14.2, 20.5), (-14.2, 20.5)])
-    win_inner = Polygon([(-12.2, -7.0), (12.2, -7.0), (12.2, 18.5), (-12.2, 18.5)])
+    # Scroll-wheel -X axle guide fork anchor pad & truss tie-ins (X=-5.30, Y=-35.20..-25.30)
+    add_strut((-5.30, -35.20), (-5.30, -25.30), 2.8)
+    add_strut((-5.30, -35.20), (-14.40, -35.38), 2.0)
+    add_strut((-5.30, -35.20), (-16.50, -40.00), 2.0)
+    add_strut((-5.30, -25.30), (-14.40, -32.40), 2.0)
+    add_strut((-5.30, -25.30), (8.426, -17.167), 2.0)
+
+    # Central sensor window perimeter frame
+    if is_se:
+        win_outer = Polygon([(-12.7, -10.8), (12.7, -10.8), (12.7, 21.3), (-12.7, 21.3)])
+        win_inner = Polygon([(-10.7, -8.8), (10.7, -8.8), (10.7, 19.3), (-10.7, 19.3)])
+    else:
+        win_outer = Polygon([(-14.2, -10.5), (14.2, -10.5), (14.2, 20.5), (-14.2, 20.5)])
+        win_inner = Polygon([(-12.2, -8.5), (12.2, -8.5), (12.2, 18.5), (-12.2, 18.5)])
     truss_polys.append(win_outer.difference(win_inner))
 
-    # Rear lens-holder clamping pillar footprints at Y=+6.8 and Y=+17.4 (supporting the Z=1.60 bridge!)
-    for sign in (1.0, -1.0):
-        px = 15.268 if sign > 0 else -15.732
-        truss_polys.append(ShpPoint(px, 6.8).buffer(2.75))
-        truss_polys.append(ShpPoint(px, 17.4).buffer(2.75))
+    # Rear lens-holder clamping pillar footprints (supporting the Z=1.60 bridge)
+    for px in (rear_l[0], rear_r[0]):
+        truss_polys.append(ShpPoint(px, py_f).buffer(2.75))
+        truss_polys.append(ShpPoint(px, py_r).buffer(2.75))
 
     # Diagonal X-truss network linking perimeter, skates, bosses, and sensor frame
-    # Front half trusses
     add_strut((-17.5, -46.5), (-16.5, -40.0), 2.2)
     add_strut((17.5, -46.5), (16.5, -40.0), 2.2)
     add_strut((-16.5, -40.0), (-13.0, -50.5), 2.1)
     add_strut((16.5, -40.0), (13.0, -50.5), 2.1)
     add_strut((-16.5, -40.0), (-23.5, -35.0), 2.1)
     add_strut((16.5, -40.0), (23.5, -35.0), 2.1)
-    add_strut((-14.4, -32.4), (-12.2, -7.0), 2.1)
-    add_strut((14.4, -32.4), (12.2, -7.0), 2.1)
-    add_strut((-16.5, -40.0), (8.426, -17.167), 2.1)
-    add_strut((16.5, -40.0), (8.426, -17.167), 2.1)
-    add_strut((8.426, -17.167), (12.2, -7.0), 2.1)
-    add_strut((8.426, -17.167), (-12.2, -7.0), 2.1)
     add_strut((-14.4, -32.4), (-23.2, -18.0), 2.0)
     add_strut((14.4, -32.4), (23.2, -18.0), 2.0)
-    add_strut((-13.4, -8.2), (-23.6, -5.0), 2.1)
-    add_strut((13.4, -8.2), (23.6, -5.0), 2.1)
+
+    wx_in, wy_in_f = (-10.7, -8.8) if is_se else (-12.2, -8.5)
+    wx_frame = 11.9 if is_se else 13.4
+    wy_frame_f = -9.8 if is_se else -9.5
+    wy_frame_r = 20.5 if is_se else 19.7
+    add_strut((-14.4, -32.4), (wx_in, wy_in_f), 2.1)
+    add_strut((14.4, -32.4), (-wx_in, wy_in_f), 2.1)
+    add_strut((-16.5, -40.0), (8.426, -17.167), 2.1)
+    add_strut((16.5, -40.0), (8.426, -17.167), 2.1)
+    add_strut((8.426, -17.167), (-wx_in, wy_in_f), 2.1)
+    add_strut((8.426, -17.167), (wx_in, wy_in_f), 2.1)
+    add_strut((-wx_frame, wy_frame_f), (-23.6, -5.0), 2.1)
+    add_strut((wx_frame, wy_frame_f), (23.6, -5.0), 2.1)
 
     # Mid & Rear trusses
-    add_strut((-15.732, 6.8), (-25.8, 12.0), 2.1)
-    add_strut((15.268, 6.8), (25.8, 12.0), 2.1)
-    add_strut((-15.732, 17.4), (-26.5, 22.0), 2.1)
-    add_strut((15.268, 17.4), (26.5, 22.0), 2.1)
-    add_strut((-13.4, 19.7), (-19.5, 36.0), 2.1)
-    add_strut((13.4, 19.7), (19.5, 36.0), 2.1)
+    add_strut((rear_r[0], py_f), (-25.8, 12.0), 2.1)
+    add_strut((rear_l[0], py_f), (25.8, 12.0), 2.1)
+    add_strut((rear_r[0], py_r), (-26.5, 22.0), 2.1)
+    add_strut((rear_l[0], py_r), (26.5, 22.0), 2.1)
+    add_strut((-wx_frame, wy_frame_r), (-19.5, 36.0), 2.1)
+    add_strut((wx_frame, wy_frame_r), (19.5, 36.0), 2.1)
     add_strut((-19.5, 36.0), (-25.0, 36.0), 2.2)
     add_strut((19.5, 36.0), (25.0, 36.0), 2.2)
     add_strut((-19.5, 36.0), (-15.5, 44.0), 2.2)
@@ -722,24 +808,48 @@ def build_op1_skeletal_base(body_sym):
     add_strut((15.5, 44.0), (12.5, 50.0), 2.1)
     add_strut((-15.5, 44.0), (0.0, 38.0), 2.0)
     add_strut((15.5, 44.0), (0.0, 38.0), 2.0)
-    add_strut((-10.0, 19.7), (0.0, 24.0), 2.0)
-    add_strut((10.0, 19.7), (0.0, 24.0), 2.0)
+    bx_mid = 9.5 if is_se else 10.0
+    by_mid_tgt = 25.0 if is_se else 24.0
+    add_strut((-bx_mid, wy_frame_r), (0.0, by_mid_tgt), 2.0)
+    add_strut((bx_mid, wy_frame_r), (0.0, by_mid_tgt), 2.0)
 
-    # Rear lightweight battery frame (X=[-8.5, +8.5], Y=[22.0, 40.0]) with generous central weight cutout
-    bat_outer = Polygon([(-8.5, 22.0), (8.5, 22.0), (8.5, 40.0), (-8.5, 40.0)])
-    bat_hole = Polygon([(-6.2, 24.2), (6.2, 24.2), (6.2, 37.8), (-6.2, 37.8)])
+    # Rear lightweight battery frame (positioned cleanly behind rear sensor skate pad)
+    bat_y0, bat_y1 = (27.0, 41.5) if is_se else (26.0, 40.5)
+    bat_outer = Polygon([(-8.5, bat_y0), (8.5, bat_y0), (8.5, bat_y1), (-8.5, bat_y1)])
+    bat_hole = Polygon([(-6.2, bat_y0 + 2.2), (6.2, bat_y0 + 2.2), (6.2, bat_y1 - 2.2), (-6.2, bat_y1 - 2.2)])
     truss_polys.append(bat_outer.difference(bat_hole))
     # Zip-tie / strap struts flanking battery tray
-    add_strut((-8.5, 31.0), (-19.5, 36.0), 2.0)
-    add_strut((8.5, 31.0), (19.5, 36.0), 2.0)
+    add_strut((-8.5, 0.5 * (bat_y0 + bat_y1)), (-19.5, 36.0), 2.0)
+    add_strut((8.5, 0.5 * (bat_y0 + bat_y1)), (19.5, 36.0), 2.0)
 
-    # Merge truss with outer footprint and clip strictly inside outer_poly
+    # Dedicated flat Z=0.00 dot-skate zones: 4+ front dots, 4+ rear dots, + 2 sensor dots (front & rear of sensor)
+    front_band = outer_poly.difference(outer_poly.buffer(-8.6)).intersection(
+        Polygon([(-30.0, -60.0), (30.0, -60.0), (30.0, -42.5), (-30.0, -42.5)])
+    )
+    for bx, by in SHELL_SCREWS_FRONT:
+        front_band = front_band.difference(ShpPoint(bx, by).buffer(3.25))
+    rear_band = outer_poly.difference(outer_poly.buffer(-9.0)).intersection(
+        Polygon([(-30.0, 39.5), (30.0, 39.5), (30.0, 60.0), (-30.0, 60.0)])
+    )
+    for bx, by in SHELL_SCREWS_REAR:
+        rear_band = rear_band.difference(ShpPoint(bx, by).buffer(3.25))
+
+    sens_y_f = -13.3 if is_se else -13.0
+    sens_y_r = 23.8 if is_se else 23.0
+    sensor_pads = unary_union([
+        ShpPoint(0.0, sens_y_f).buffer(4.15),
+        ShpPoint(0.0, sens_y_r).buffer(4.15),
+    ])
+    add_strut((0.0, sens_y_f), (-4.0, wy_frame_f), 2.0)
+    add_strut((0.0, sens_y_f), (4.0, wy_frame_f), 2.0)
+    add_strut((0.0, sens_y_r), (-4.0, wy_frame_r), 2.0)
+    add_strut((0.0, sens_y_r), (4.0, wy_frame_r), 2.0)
+
+    # Merge truss + skate zones cleanly inside outer_poly (clear of sensor window & battery cutout)
     truss_union = unary_union(truss_polys).intersection(outer_poly).buffer(0)
-    # Remove any accidental encroachment into sensor window & battery hole
     truss_union = truss_union.difference(win_inner).difference(bat_hole).buffer(0)
-    # Merge rim_ring_poly + truss_union for clean 1-piece bottom layer (Z = 0..1.12 mm)
-    # and extrude truss_union slightly above (Z = 1.00..1.35 mm) for stiffness
-    bottom_plate_poly = unary_union([rim_ring_poly, truss_union]).buffer(0).simplify(0.05, preserve_topology=True)
+    skate_zones_poly = unary_union([front_band, rear_band, sensor_pads]).intersection(outer_poly).difference(win_inner).difference(bat_hole).buffer(0)
+    bottom_plate_poly = unary_union([rim_ring_poly, truss_union, skate_zones_poly]).buffer(0).simplify(0.05, preserve_topology=True)
     bottom_plate_solids = [extrude(f, amount=BASE_RIM_TOP_Z) for f in shapely_poly_to_faces(bottom_plate_poly)]
     truss_upper = truss_union.intersection(inner_poly.buffer(-0.45)).buffer(0)
     truss_solids = [extrude(f, amount=0.35).moved(Location((0, 0, BASE_RIM_TOP_Z - 0.12))) for f in shapely_poly_to_faces(truss_upper)]
@@ -771,16 +881,38 @@ def build_op1_skeletal_base(body_sym):
         )
         extra_solids.extend([r_in, r_out, bridge])
 
-    # (c) Rear Lens-Holder clamping bridges at (+15.268, +12.108) and (-15.732, +12.108)
-    # Pillars at Y=+6.8 and Y=+17.4 support a flat horizontal clamping bridge spanning Z=[1.60..3.10]
-    # leaving open Z=[0.00..1.60] pocket beneath for paw3395_lens_holder wings (Z=0.25..1.45)!
+    # (b2) Vertical -X Scroll-Wheel Axle Guide U-Fork (rises through open PCB scroll slot at X=-5.90..-4.70)
+    # Captures D=3.00 mm axle (Y=-30.25, Z=15.60..18.60) front-to-back inside a 3.50 mm U-slot (floor Z=12.20 for MMB travel)
+    with BuildSketch(Plane.YZ) as fork_sk:
+        BdPolygon(
+            (-34.80, 0.80),
+            (-25.70, 0.80),
+            (-25.70, 15.80),
+            (-27.00, 18.80),
+            (-28.15, 18.80),
+            (-28.50, 17.90),
+            (-28.50, 12.20),
+            (-32.00, 12.20),
+            (-32.00, 17.90),
+            (-32.35, 18.80),
+            (-33.50, 18.80),
+            (-34.80, 15.80),
+            align=None,
+        )
+    scroll_fork = extrude(fork_sk.sketch, amount=1.20).moved(Location((-5.90, 0.0, 0.0)))
+    scroll_fork_rib = Box(2.40, 8.60, 4.40, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+        Location((-5.30, -30.25, 0.80))
+    )
+    extra_solids.extend([scroll_fork, scroll_fork_rib])
+
+    # (c) Rear Lens-Holder clamping bridges leaving open Z=[0.00..1.60] pocket beneath for lens holder wings
     bridge_holes = []
-    for rx, ry in (PCB_BOSS_REAR_L, PCB_BOSS_REAR_R):
+    for rx, ry in (rear_l, rear_r):
         p1 = Cylinder(radius=2.35, height=2.30, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
-            Location((rx, 6.80, 0.80))
+            Location((rx, py_f, 0.80))
         )
         p2 = Cylinder(radius=2.35, height=2.30, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
-            Location((rx, 17.40, 0.80))
+            Location((rx, py_r, 0.80))
         )
         span = Box(5.60, 12.80, 1.50, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
             Location((rx, ry, 1.60))
@@ -791,12 +923,27 @@ def build_op1_skeletal_base(body_sym):
         extra_solids.extend([p1, p2, span])
         bridge_holes.append(collar_cut)
 
-    # (d) 4 Shell screw mount posts (Z=0.80..1.90 mm embedded inside 3.10 mm pads) with bottom counterbores
+    # (d) 4 Shell screw mount posts (Z=0.80..1.90 mm) + self-centering locating collars (Z=1.80..3.30 mm, 0.88 mm wall, ID=5.14 mm)
     screw_cuts = []
     for bx, by in SHELL_SCREWS_FRONT + SHELL_SCREWS_REAR:
         extra_solids.append(
             Cylinder(radius=2.60, height=1.10, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
                 Location((bx, by, 0.80))
+            )
+        )
+        extra_solids.append(
+            Cylinder(radius=3.35, height=0.20, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+                Location((bx, by, 1.80))
+            )
+        )
+        extra_solids.append(
+            Cylinder(radius=3.45, height=1.35, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+                Location((bx, by, 1.95))
+            )
+        )
+        screw_cuts.append(
+            Cylinder(radius=2.57, height=3.00, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+                Location((bx, by, 1.90))
             )
         )
         screw_cuts.append(
@@ -822,84 +969,108 @@ def build_op1_skeletal_base(body_sym):
     base_plate = fast_cut(base_plate, [Box(12.6, 20.0, 5.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(Location((0.10, -54.0, 0.85)))])
     base_solid = fast_fuse([base_plate, inner_lip] + truss_solids + extra_solids)
     z_floor_trim = Box(100, 150, 10, align=(Align.CENTER, Align.CENTER, Align.MAX)).moved(Location((0, 0, 0.0)))
-    sensor_clear = Box(24.4, 25.5, 6.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
-        Location((0.0, 5.75, -0.5))
-    )
-    # Clear Z=[0..1.60] under rear clamping bridges so lens_holder lateral wings fit freely!
-    wing_slot_l = Box(9.5, 5.8, 2.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
-        Location((14.0, 12.108, -0.40))
-    )
-    wing_slot_r = Box(9.5, 5.8, 2.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
-        Location((-14.3, 12.108, -0.40))
-    )
+    if is_se:
+        sensor_clear = Box(21.4, 28.1, 6.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((0.0, 5.25, -0.5))
+        )
+        wing_slot_l = Box(11.0, 5.8, 2.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((13.2, ry_rear, -0.40))
+        )
+        wing_slot_r = Box(11.0, 5.8, 2.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((-13.5, ry_rear, -0.40))
+        )
+    else:
+        sensor_clear = Box(24.4, 27.0, 6.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((0.0, 5.00, -0.5))
+        )
+        wing_slot_l = Box(9.5, 5.8, 2.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((14.0, ry_rear, -0.40))
+        )
+        wing_slot_r = Box(9.5, 5.8, 2.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((-14.3, ry_rear, -0.40))
+        )
     base_solid = fast_cut(base_solid, [z_floor_trim, sensor_clear, wing_slot_l, wing_slot_r] + bridge_holes + screw_cuts)
 
-    print(f"    op1_skeletal_base built in {time.time() - t0:.2f}s | valid={base_solid.is_valid}, vol={base_solid.volume:.1f} mm^3")
+    print(f"    {base_name} built in {time.time() - t0:.2f}s | valid={base_solid.is_valid}, vol={base_solid.volume:.1f} mm^3")
     return base_solid
 
 
 # ---------------------------------------------------------------------------
-# 3. Build PAW3395 Lens Holder
+# 3. Build PAW3395 Lens Holders (VXE R1 Pro & VXE R1 SE)
 # ---------------------------------------------------------------------------
-def build_paw3395_lens_holder():
-    """Build bottom-up self-clamping PAW3395 optical lens holder."""
+def build_paw3395_lens_holder(variant="r1pro"):
+    """Build bottom-up self-clamping optical lens holder for R1 Pro ('r1pro') or R1 SE ('r1se')."""
     t0 = time.time()
-    print("[3/3] Building paw3395_lens_holder...")
+    is_se = (variant == "r1se")
+    holder_name = "paw3395se_lens_holder" if is_se else "paw3395_lens_holder"
+    print(f"[Lens] Building {holder_name}...")
 
-    # Lens (Solid 11) in Master Frame: X=[-9.50, +9.50], Y=[-4.831, +16.169], Z=[2.200, 6.200]
-    # Outer cradle walls surround lens up to Z=3.80 mm (1.10 mm wall around 19.5x21.5 pocket)
-    cradle_outer = Box(21.7, 23.7, 3.55, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
-        Location((0.0, 5.669, LENS_HOLDER_Z0))
-    )
-    # Lateral clamping wings extending under Base clamping bridges (Z=0.25..1.45 -> 0.15 mm preload gap below Z=1.60)
-    wing_l = Box(7.4, 4.6, 1.20, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
-        Location((13.8, 12.108, LENS_HOLDER_Z0))
-    )
-    wing_r = Box(7.4, 4.6, 1.20, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
-        Location((-14.1, 12.108, LENS_HOLDER_Z0))
-    )
+    if is_se:
+        # R1 SE Lens (Solid 11) in Master Frame: X=[-8.00, +8.00], Y=[-6.05, +16.50], Z=[3.200, 13.08]
+        rear_l, rear_r = PCB_SE_BOSS_REAR_L, PCB_SE_BOSS_REAR_R
+        ry_rear = rear_l[1]
+        cradle_outer = Box(19.20, 25.40, 4.40, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((0.0, 5.250, LENS_HOLDER_Z0))
+        )
+        wing_l = Box(8.8, 4.6, 1.20, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((12.8, ry_rear, LENS_HOLDER_Z0))
+        )
+        wing_r = Box(8.8, 4.6, 1.20, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((-13.1, ry_rear, LENS_HOLDER_Z0))
+        )
+        lens_pocket = Box(16.80, 23.20, 5.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((0.0, 5.250, 3.15))
+        )
+        with BuildSketch(Plane.XY) as opt_sk:
+            with Locations(LENS_OPTICAL_CENTER_SE):
+                SlotOverall(width=19.6, height=10.4, rotation=90)
+        opt_cut = extrude(opt_sk.sketch, amount=5.0).moved(Location((0, 0, -0.5)))
+        weight_cuts = []
+    else:
+        # R1 Pro Lens (Open-Front U-Cradle compatible with both real PCB lens & STEP Solid 11, fits 24.4x25.5 blue base window)
+        rear_l, rear_r = PCB_BOSS_REAR_L, PCB_BOSS_REAR_R
+        ry_rear = rear_l[1]
+        cradle_outer = Box(22.80, 24.20, 3.55, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((0.0, 5.450, LENS_HOLDER_Z0))
+        )
+        wing_l = Box(7.4, 4.6, 1.20, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((13.8, ry_rear, LENS_HOLDER_Z0))
+        )
+        wing_r = Box(7.4, 4.6, 1.20, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((-14.1, ry_rear, LENS_HOLDER_Z0))
+        )
+        lens_pocket = Box(20.40, 25.00, 5.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((0.0, 3.950, 2.15))
+        )
+        with BuildSketch(Plane.XY) as opt_sk:
+            with Locations(LENS_OPTICAL_CENTER):
+                SlotOverall(width=16.0, height=10.4, rotation=90)
+        opt_cut = extrude(opt_sk.sketch, amount=5.0).moved(Location((0, 0, -0.5)))
+        weight_cuts = [
+            Cylinder(radius=1.4, height=4.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(Location((sx, sy, -0.5)))
+            for sx in (-7.8, 7.8)
+            for sy in (-2.2, 13.5)
+        ]
 
-    # 2 Integrated Rear PCB standoffs rising from Z=0.25 to Z=6.200 mm (OD=4.80 mm -> 0.25 mm radial gap inside Base D=5.30 collar)
+    # 2 Integrated Rear PCB standoffs rising from Z=0.25 to Z=6.200 mm (OD=4.80 mm)
     standoff_l = Cylinder(radius=2.40, height=6.200 - LENS_HOLDER_Z0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
-        Location((PCB_BOSS_REAR_L[0], PCB_BOSS_REAR_L[1], LENS_HOLDER_Z0))
+        Location((rear_l[0], rear_l[1], LENS_HOLDER_Z0))
     )
     standoff_r = Cylinder(radius=2.40, height=6.200 - LENS_HOLDER_Z0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
-        Location((PCB_BOSS_REAR_R[0], PCB_BOSS_REAR_R[1], LENS_HOLDER_Z0))
+        Location((rear_r[0], rear_r[1], LENS_HOLDER_Z0))
     )
-
     holder = fast_fuse([cradle_outer, wing_l, wing_r, standoff_l, standoff_r])
 
-    # Cutouts:
-    # 1. Optical lens pocket (X=[-9.75,+9.75], Y=[-5.08,+16.42], Z >= 2.15 mm)
-    lens_pocket = Box(19.50, 21.50, 5.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
-        Location((0.0, 5.669, 2.15))
-    )
-    # 2. Central optical aperture & stray-light shield (stadium 9.2 x 12.2 mm at (0.00, +5.20))
-    with BuildSketch(Plane.XY) as opt_sk:
-        with Locations(LENS_OPTICAL_CENTER):
-            SlotOverall(width=12.2, height=9.2, rotation=90)
-    opt_cut = extrude(opt_sk.sketch, amount=5.0).moved(Location((0, 0, -0.5)))
-
-    # 3. 2 Rear M2 self-tapping pilot holes (D=1.88 mm, Z=1.20..6.30)
+    # 2 Rear M2 self-tapping pilot holes (D=1.88 mm, Z=1.10..6.60)
     pilot_l = Cylinder(radius=PILOT_HOLE_D / 2.0, height=5.5, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
-        Location((PCB_BOSS_REAR_L[0], PCB_BOSS_REAR_L[1], 1.10))
+        Location((rear_l[0], rear_l[1], 1.10))
     )
     pilot_r = Cylinder(radius=PILOT_HOLE_D / 2.0, height=5.5, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
-        Location((PCB_BOSS_REAR_R[0], PCB_BOSS_REAR_R[1], 1.10))
+        Location((rear_r[0], rear_r[1], 1.10))
     )
 
-    # 4. Corner weight cutouts in floor under lens (front-left/right corners outside optical aperture)
-    weight_cuts = []
-    for sx in (-6.2, 6.2):
-        for sy in (-1.8, 12.8):
-            weight_cuts.append(
-                Cylinder(radius=1.6, height=4.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
-                    Location((sx, sy, -0.5))
-                )
-            )
-
     holder = fast_cut(holder, [lens_pocket, opt_cut, pilot_l, pilot_r] + weight_cuts)
-    print(f"    paw3395_lens_holder built in {time.time() - t0:.2f}s | valid={holder.is_valid}, vol={holder.volume:.1f} mm^3")
+    print(f"    {holder_name} built in {time.time() - t0:.2f}s | valid={holder.is_valid}, vol={holder.volume:.1f} mm^3")
     return holder
 
 
@@ -912,17 +1083,22 @@ def main():
 
     op1 = import_step(OP1_STEP)
     pcb = import_step(PCB_STEP)
+    pcb_se = import_step(PCB_SE_STEP)
 
     shell_solid, body_sym = build_op1_hex_shell(op1.solids(), with_sidebuttons=False)
     shell_sb_solid, _ = build_op1_hex_shell(op1.solids(), with_sidebuttons=True)
-    base_solid = build_op1_skeletal_base(body_sym)
-    lens_solid = build_paw3395_lens_holder()
+    base_solid = build_op1_skeletal_base(body_sym, variant="r1pro")
+    lens_solid = build_paw3395_lens_holder(variant="r1pro")
+    base_se_solid = build_op1_skeletal_base(body_sym, variant="r1se")
+    lens_se_solid = build_paw3395_lens_holder(variant="r1se")
 
     parts = {
         "op1_hex_shell": shell_solid,
         "op1_hex_shell_sidebuttons": shell_sb_solid,
         "op1_skeletal_base": base_solid,
         "paw3395_lens_holder": lens_solid,
+        "op1_skeletal_base_r1se": base_se_solid,
+        "paw3395se_lens_holder": lens_se_solid,
     }
 
     print("\nExporting STEP & watertight binary STL files...")
@@ -945,33 +1121,73 @@ def main():
     base_lens = vols_cm3["op1_skeletal_base"] + vols_cm3["paw3395_lens_holder"]
     tot_std = vols_cm3["op1_hex_shell"] + base_lens
     tot_sb = vols_cm3["op1_hex_shell_sidebuttons"] + base_lens
-    print(f"  TOTAL KIT (Standard)     : {tot_std:.2f} cm^3 (~{tot_std * 1.24:.2f}g PLA+ / ~{tot_std * 1.05:.2f}g ABS/PA)")
-    print(f"  TOTAL KIT (Side Buttons) : {tot_sb:.2f} cm^3 (~{tot_sb * 1.24:.2f}g PLA+ / ~{tot_sb * 1.05:.2f}g ABS/PA)")
+    base_lens_se = vols_cm3["op1_skeletal_base_r1se"] + vols_cm3["paw3395se_lens_holder"]
+    tot_se_std = vols_cm3["op1_hex_shell"] + base_lens_se
+    tot_se_sb = vols_cm3["op1_hex_shell_sidebuttons"] + base_lens_se
+    print(f"  TOTAL R1 PRO KIT (Standard)     : {tot_std:.2f} cm^3 (~{tot_std * 1.24:.2f}g PLA+ / ~{tot_std * 1.05:.2f}g ABS/PA)")
+    print(f"  TOTAL R1 PRO KIT (Side Buttons) : {tot_sb:.2f} cm^3 (~{tot_sb * 1.24:.2f}g PLA+ / ~{tot_sb * 1.05:.2f}g ABS/PA)")
+    print(f"  TOTAL R1 SE  KIT (Standard)     : {tot_se_std:.2f} cm^3 (~{tot_se_std * 1.24:.2f}g PLA+ / ~{tot_se_std * 1.05:.2f}g ABS/PA)")
+    print(f"  TOTAL R1 SE  KIT (Side Buttons) : {tot_se_sb:.2f} cm^3 (~{tot_se_sb * 1.24:.2f}g PLA+ / ~{tot_se_sb * 1.05:.2f}g ABS/PA)")
 
-    # Build color-coded GLB assembly previews (standard & sidebuttons) with shifted PCB
-    pcb_meshes = []
-    for idx, ps in enumerate(pcb.solids()):
-        ps_shifted = ps.moved(Location((0, DY_PCB, DZ_PCB)))
-        pm = shape_to_trimesh(ps_shifted, tolerance=0.02)
-        pm.visual.face_colors = [30, 130, 60, 255] if idx == 0 else [180, 180, 190, 255]
-        pcb_meshes.append((f"pcb_solid_{idx}", pm))
+    def _shifted_pcb_meshes(step_doc):
+        out = []
+        for idx, ps in enumerate(step_doc.solids()):
+            ps_shifted = ps.moved(Location((0, DY_PCB, DZ_PCB)))
+            pm = shape_to_trimesh(ps_shifted, tolerance=0.02)
+            pm.visual.face_colors = [30, 130, 60, 255] if idx == 0 else [180, 180, 190, 255]
+            out.append((f"pcb_solid_{idx}", pm))
+        return out
 
-    base_m = shape_to_trimesh(base_solid, tolerance=0.02)
-    base_m.visual.face_colors = [220, 90, 40, 255]
-    lens_m = shape_to_trimesh(lens_solid, tolerance=0.02)
-    lens_m.visual.face_colors = [35, 165, 150, 255]
+    pcb_pro_meshes = _shifted_pcb_meshes(pcb)
+    pcb_se_meshes = _shifted_pcb_meshes(pcb_se)
 
-    for shell_key, glb_name in [
-        ("op1_hex_shell", "assembly_preview_with_pcb.glb"),
-        ("op1_hex_shell_sidebuttons", "assembly_preview_sidebuttons.glb"),
+    base_pro_m = shape_to_trimesh(base_solid, tolerance=0.02)
+    base_pro_m.visual.face_colors = [220, 90, 40, 255]
+    lens_pro_m = shape_to_trimesh(lens_solid, tolerance=0.02)
+    lens_pro_m.visual.face_colors = [35, 165, 150, 255]
+
+    base_se_m = shape_to_trimesh(base_se_solid, tolerance=0.02)
+    base_se_m.visual.face_colors = [220, 90, 40, 255]
+    lens_se_m = shape_to_trimesh(lens_se_solid, tolerance=0.02)
+    lens_se_m.visual.face_colors = [35, 165, 150, 255]
+
+    # Visual battery body for GLB preview: rotated stock FPZ 502540 (40 x 25 x 5 mm) at [0.0, 28.5, 14.5]
+    bat_502540_mesh = trimesh.creation.box(extents=[40.0, 25.0, 5.0])
+    bat_502540_mesh.apply_translation([0.0, 28.5, 14.5])
+    bat_502540_mesh.visual.face_colors = [200, 205, 215, 255]
+
+    # Visual approximate side-button daughterboard dummy for sidebuttons GLB previews
+    p0_sb = np.array([-1.06, -10.60])
+    p1_sb = np.array([19.64, 18.49])
+    v_sb = p1_sb - p0_sb
+    len_sb = float(np.linalg.norm(v_sb))
+    ang_sb = math.atan2(v_sb[1], v_sb[0])
+    mid_sb = 0.5 * (p0_sb + p1_sb)
+    sb_board_m = trimesh.creation.box(extents=[len_sb + 6.0, 12.0, 1.2])
+    sb_board_m.apply_transform(trimesh.transformations.rotation_matrix(ang_sb, [0, 0, 1]))
+    sb_board_m.apply_translation([float(mid_sb[0]), float(mid_sb[1]), 22.9])
+    sb_sw5_m = trimesh.creation.box(extents=[6.2, 6.8, 5.9])
+    sb_sw5_m.apply_translation([21.1, -16.0, 20.55])
+    sb_sw4_m = trimesh.creation.box(extents=[6.2, 6.8, 5.9])
+    sb_sw4_m.apply_translation([21.1, 0.9, 20.55])
+    sb_dummy_mesh = trimesh.util.concatenate([sb_board_m, sb_sw5_m, sb_sw4_m])
+    sb_dummy_mesh.visual.face_colors = [40, 45, 55, 220]
+
+    for shell_key, b_key, b_m, l_key, l_m, pcbs, glb_name in [
+        ("op1_hex_shell", "op1_skeletal_base", base_pro_m, "paw3395_lens_holder", lens_pro_m, pcb_pro_meshes, "assembly_preview_with_pcb.glb"),
+        ("op1_hex_shell_sidebuttons", "op1_skeletal_base", base_pro_m, "paw3395_lens_holder", lens_pro_m, pcb_pro_meshes, "assembly_preview_sidebuttons.glb"),
+        ("op1_hex_shell_sidebuttons", "op1_skeletal_base_r1se", base_se_m, "paw3395se_lens_holder", lens_se_m, pcb_se_meshes, "assembly_preview_r1se_sidebuttons.glb"),
     ]:
         scene = trimesh.Scene()
         sm = shape_to_trimesh(parts[shell_key], tolerance=0.02)
         sm.visual.face_colors = [45, 55, 72, 180]
         scene.add_geometry(sm, node_name=shell_key)
-        scene.add_geometry(base_m, node_name="op1_skeletal_base")
-        scene.add_geometry(lens_m, node_name="paw3395_lens_holder")
-        for n_name, pm in pcb_meshes:
+        scene.add_geometry(b_m, node_name=b_key)
+        scene.add_geometry(l_m, node_name=l_key)
+        scene.add_geometry(bat_502540_mesh, node_name="battery_502540")
+        if "sidebuttons" in shell_key:
+            scene.add_geometry(sb_dummy_mesh, node_name="sidebutton_pcb_dummy")
+        for n_name, pm in pcbs:
             scene.add_geometry(pm, node_name=n_name)
         glb_path = os.path.join(STL_DIR, glb_name)
         scene.export(glb_path)

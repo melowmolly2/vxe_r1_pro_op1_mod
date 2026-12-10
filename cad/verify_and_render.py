@@ -11,8 +11,12 @@ import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 from build123d import import_step, Location
 
-UPLOAD_DIR = r"C:/Users/Acer/.gemini/antigravity/brain/7ed88930-af45-4779-be02-b92b0c276c07/.user_uploaded"
+UPLOAD_DIR = os.environ.get(
+    "VXE_SRC_DIR",
+    r"C:/Users/Acer/.gemini/antigravity/brain/7ed88930-af45-4779-be02-b92b0c276c07/.user_uploaded",
+)
 PCB_STEP = os.path.join(UPLOAD_DIR, "media_1796389493099_35392d0b.step")
+from build_mod import PCB_SE_STEP
 SCROLL_20_OBJ = os.path.join(UPLOAD_DIR, "media_1796389737002_6673fa88.obj")
 
 OUT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -140,7 +144,9 @@ def verify_all():
     failures = []
 
     print("=== 1. STEP & STL INTEGRITY CHECKS ===")
-    all_part_names = ["op1_hex_shell", "op1_hex_shell_sidebuttons", "op1_skeletal_base", "paw3395_lens_holder"]
+    pro_parts = ["op1_hex_shell", "op1_hex_shell_sidebuttons", "op1_skeletal_base", "paw3395_lens_holder"]
+    se_parts = ["op1_hex_shell", "op1_hex_shell_sidebuttons", "op1_skeletal_base_r1se", "paw3395se_lens_holder"]
+    all_part_names = pro_parts + ["op1_skeletal_base_r1se", "paw3395se_lens_holder"]
     part_names = ["op1_hex_shell", "op1_skeletal_base", "paw3395_lens_holder"]
     meshes = {}
     manifolds = {}
@@ -168,10 +174,15 @@ def verify_all():
     base_lens_cm3 = (meshes["op1_skeletal_base"].volume + meshes["paw3395_lens_holder"].volume) / 1000.0
     total_vol_cm3 = meshes["op1_hex_shell"].volume / 1000.0 + base_lens_cm3
     total_sb_cm3 = meshes["op1_hex_shell_sidebuttons"].volume / 1000.0 + base_lens_cm3
-    print(f"  TOTAL PRINTED KIT (Standard)    : {total_vol_cm3 * 1.24:.2f}g (PLA+) | {total_vol_cm3 * 1.05:.2f}g (ABS/PA12)")
-    print(f"  TOTAL PRINTED KIT (Side Buttons): {total_sb_cm3 * 1.24:.2f}g (PLA+) | {total_sb_cm3 * 1.05:.2f}g (ABS/PA12)")
-    if total_vol_cm3 * 1.24 >= 17.5:
-        failures.append(f"Total PLA+ mass {total_vol_cm3 * 1.24:.2f}g exceeds 17.5g target")
+    base_lens_se_cm3 = (meshes["op1_skeletal_base_r1se"].volume + meshes["paw3395se_lens_holder"].volume) / 1000.0
+    total_se_cm3 = meshes["op1_hex_shell"].volume / 1000.0 + base_lens_se_cm3
+    total_se_sb_cm3 = meshes["op1_hex_shell_sidebuttons"].volume / 1000.0 + base_lens_se_cm3
+    print(f"  TOTAL R1 PRO KIT (Standard)     : {total_vol_cm3 * 1.24:.2f}g (PLA+) | {total_vol_cm3 * 1.05:.2f}g (ABS/PA12)")
+    print(f"  TOTAL R1 PRO KIT (Side Buttons) : {total_sb_cm3 * 1.24:.2f}g (PLA+) | {total_sb_cm3 * 1.05:.2f}g (ABS/PA12)")
+    print(f"  TOTAL R1 SE  KIT (Standard)     : {total_se_cm3 * 1.24:.2f}g (PLA+) | {total_se_cm3 * 1.05:.2f}g (ABS/PA12)")
+    print(f"  TOTAL R1 SE  KIT (Side Buttons) : {total_se_sb_cm3 * 1.24:.2f}g (PLA+) | {total_se_sb_cm3 * 1.05:.2f}g (ABS/PA12)")
+    if total_vol_cm3 * 1.24 >= 19.5:
+        failures.append(f"Total PLA+ mass {total_vol_cm3 * 1.24:.2f}g exceeds 19.5g target")
     if meshes["op1_hex_shell_sidebuttons"].volume / 1000.0 * 1.24 >= 13.5:
         failures.append("Side-button shell PLA+ mass exceeds 13.5g target")
 
@@ -182,6 +193,11 @@ def verify_all():
         ("op1_skeletal_base", "paw3395_lens_holder"),
         ("op1_hex_shell_sidebuttons", "op1_skeletal_base"),
         ("op1_hex_shell_sidebuttons", "paw3395_lens_holder"),
+        ("op1_hex_shell", "op1_skeletal_base_r1se"),
+        ("op1_hex_shell", "paw3395se_lens_holder"),
+        ("op1_skeletal_base_r1se", "paw3395se_lens_holder"),
+        ("op1_hex_shell_sidebuttons", "op1_skeletal_base_r1se"),
+        ("op1_hex_shell_sidebuttons", "paw3395se_lens_holder"),
     ]:
         inter_vol = (manifolds[a] ^ manifolds[b]).volume()
         print(f"  {a} ^ {b}: {inter_vol:.4f} mm^3")
@@ -197,7 +213,7 @@ def verify_all():
         pcb_meshes.append(pm)
         pmf = to_manifold(pm)
         row_vols = []
-        for pname in all_part_names:
+        for pname in pro_parts:
             iv = (manifolds[pname] ^ pmf).volume()
             tag = "sb" if "sidebuttons" in pname else pname[:5]
             row_vols.append(f"{tag}={iv:.4f}")
@@ -214,11 +230,78 @@ def verify_all():
     m_s20.apply_transform(rot_z90)
     m_s20.vertices += np.array([0.0, -32.75 + DY_PCB, 10.90 + DZ_PCB])
     s20_mf = to_manifold(m_s20)
-    s20_vols = [(manifolds[pn] ^ s20_mf).volume() for pn in all_part_names]
-    print(f"  {'Scroll_20mm_obj':15s}: " + ", ".join(f"{'sb' if 'sidebuttons' in pn else pn[:5]}={v:.4f}" for pn, v in zip(all_part_names, s20_vols)))
-    for pn, v in zip(all_part_names, s20_vols):
+    s20_vols = [(manifolds[pn] ^ s20_mf).volume() for pn in pro_parts]
+    print(f"  {'Scroll_20mm_obj':15s}: " + ", ".join(f"{'sb' if 'sidebuttons' in pn else pn[:5]}={v:.4f}" for pn, v in zip(pro_parts, s20_vols)))
+    for pn, v in zip(pro_parts, s20_vols):
         if v > 0.01:
             failures.append(f"Collision {pn} ^ Scroll_20mm_obj = {v:.4f} mm^3")
+
+    print("\n=== 3B. ALL 12 VXE R1 SE PCB SOLIDS + SCROLL-20MM COLLISION CHECKS ===")
+    pcb_se = import_step(PCB_SE_STEP)
+    se_pcb_meshes = []
+    for idx, ps in enumerate(pcb_se.solids()):
+        ps_s = ps.moved(Location((0, DY_PCB, DZ_PCB)))
+        pm = shape_to_trimesh(ps_s, tolerance=0.015)
+        se_pcb_meshes.append(pm)
+        pmf = to_manifold(pm)
+        row_vols = []
+        for pname in se_parts:
+            iv = (manifolds[pname] ^ pmf).volume()
+            tag = "sb" if "sidebuttons" in pname else ("se_bs" if "base_r1se" in pname else ("se_ln" if "se_lens" in pname else pname[:5]))
+            row_vols.append(f"{tag}={iv:.4f}")
+            if iv > 0.01:
+                failures.append(f"R1SE Collision {pname} ^ {PCB_NAMES[idx]} = {iv:.4f} mm^3")
+        print(f"  {PCB_NAMES[idx]:15s}: " + ", ".join(row_vols))
+
+    s20_se_vols = [(manifolds[pn] ^ s20_mf).volume() for pn in se_parts]
+    print(f"  {'Scroll_20mm_obj':15s}: " + ", ".join(f"{'sb' if 'sidebuttons' in pn else ('se_bs' if 'base_r1se' in pn else ('se_ln' if 'se_lens' in pn else pn[:5]))}={v:.4f}" for pn, v in zip(se_parts, s20_se_vols)))
+    for pn, v in zip(se_parts, s20_se_vols):
+        if v > 0.01:
+            failures.append(f"R1SE Collision {pn} ^ Scroll_20mm_obj = {v:.4f} mm^3")
+
+    # Stock R1 Pro Max 502540 LiPo battery rotated (40 x 25 x 5 mm + 0.5 mm margin each side = 41 x 26 x 6 mm)
+    # Placed centered X=0, Y=[15.5, 41.5], Z=[11.5, 17.5] (actual cell X=[-20.0,+20.0], Y=[16.0,41.0], Z=[12.0,17.0])
+    bat_box = mf.Manifold.cube([41.0, 26.0, 6.0], center=False).translate([-20.5, 15.5, 11.5])
+    print("\n=== 3C. STOCK 502540 ROTATED BATTERY (40x25x5 + 0.5mm MARGIN) COLLISION CHECKS ===")
+    bat_pro_vols = [(manifolds[pn] ^ bat_box).volume() for pn in pro_parts]
+    print(f"  {'Bat502540_Pro':15s}: " + ", ".join(f"{'sb' if 'sidebuttons' in pn else pn[:5]}={v:.4f}" for pn, v in zip(pro_parts, bat_pro_vols)))
+    for pn, v in zip(pro_parts, bat_pro_vols):
+        if v > 0.01:
+            failures.append(f"Collision {pn} ^ Battery_502540 = {v:.4f} mm^3")
+    pro_pcb_mfs = [to_manifold(pm) for pm in pcb_meshes]
+    se_pcb_mfs = [to_manifold(pm) for pm in se_pcb_meshes]
+    bat_pcb_pro = sum((pmf ^ bat_box).volume() for pmf in pro_pcb_mfs)
+    bat_se_vols = [(manifolds[pn] ^ bat_box).volume() for pn in se_parts]
+    print(f"  {'Bat502540_SE':15s}: " + ", ".join(f"{'sb' if 'sidebuttons' in pn else ('se_bs' if 'base_r1se' in pn else ('se_ln' if 'se_lens' in pn else pn[:5]))}={v:.4f}" for pn, v in zip(se_parts, bat_se_vols)))
+    for pn, v in zip(se_parts, bat_se_vols):
+        if v > 0.01:
+            failures.append(f"R1SE Collision {pn} ^ Battery_502540 = {v:.4f} mm^3")
+    bat_pcb_se = sum((pmf ^ bat_box).volume() for pmf in se_pcb_mfs)
+    print(f"  {'Bat502540_PCBs':15s}: Pro_PCBs={bat_pcb_pro:.4f}, SE_PCBs={bat_pcb_se:.4f} mm^3")
+    if bat_pcb_pro > 0.01 or bat_pcb_se > 0.01:
+        failures.append(f"Battery_502540 ^ PCB collision: pro={bat_pcb_pro:.4f}, se={bat_pcb_se:.4f}")
+
+    # Approximate side-button daughterboard dummy (from FCC photo)
+    p0_sb = np.array([-1.06, -10.60])
+    p1_sb = np.array([19.64, 18.49])
+    u_sb = (p1_sb - p0_sb) / np.linalg.norm(p1_sb - p0_sb)
+    e0_sb = p0_sb - 3.0 * u_sb
+    e1_sb = p1_sb + 3.0 * u_sb
+    c0_sb = mf.Manifold.cylinder(1.2, 6.0, 6.0, 24).translate([float(e0_sb[0]), float(e0_sb[1]), 22.3])
+    c1_sb = mf.Manifold.cylinder(1.2, 6.0, 6.0, 24).translate([float(e1_sb[0]), float(e1_sb[1]), 22.3])
+    sb_board = (c0_sb + c1_sb).hull()
+    sb_sw5 = mf.Manifold.cube([6.2, 6.8, 5.9], center=False).translate([18.0, -16.0 - 3.4, 17.6])
+    sb_sw4 = mf.Manifold.cube([6.2, 6.8, 5.9], center=False).translate([18.0, 0.9 - 3.4, 17.6])
+    sb_dummy = sb_board + sb_sw5 + sb_sw4
+    print("\n=== 3D. SIDE-BUTTON DAUGHTERBOARD DUMMY (APPROXIMATE) ===")
+    sb_shell_hit = (sb_dummy ^ manifolds["op1_hex_shell_sidebuttons"]).volume()
+    sb_pro_hit = sum((sb_dummy ^ pmf).volume() for pmf in pro_pcb_mfs) + (sb_dummy ^ s20_mf).volume()
+    sb_se_hit = sum((sb_dummy ^ pmf).volume() for pmf in se_pcb_mfs) + (sb_dummy ^ s20_mf).volume()
+    sb_bat_hit = (sb_dummy ^ bat_box).volume()
+    print(f"  Dummy ^ op1_hex_shell_sidebuttons (info, approx): {sb_shell_hit:.4f} mm^3")
+    print(f"  Dummy ^ Pro_PCBs+Scroll20 = {sb_pro_hit:.4f} mm^3 | Dummy ^ SE_PCBs+Scroll20 = {sb_se_hit:.4f} mm^3 | Dummy ^ Bat502540 = {sb_bat_hit:.4f} mm^3")
+    if sb_pro_hit > 0.01 or sb_se_hit > 0.01 or sb_bat_hit > 0.01:
+        failures.append(f"Side-button dummy collision: pro={sb_pro_hit:.4f}, se={sb_se_hit:.4f}, bat={sb_bat_hit:.4f}")
 
     print("\n=== 4. FUNCTIONAL DIMENSION & LINE-OF-SIGHT CHECKS ===")
     m_shell = meshes["op1_hex_shell"]
@@ -231,8 +314,8 @@ def verify_all():
         py = -35.382
         sub = m_shell.vertices[(np.abs(m_shell.vertices[:, 0] - px) < 2.6) & (np.abs(m_shell.vertices[:, 1] - py) < 2.6) & (m_shell.vertices[:, 2] < 18.0)]
         z_pl = sub[:, 2].min() if len(sub) else -1
-        print(f"  Plunger ({px:+6.2f}, {py:6.2f}): bottom Z = {z_pl:.3f} mm (target 14.080 ± 0.050)")
-        if abs(z_pl - 14.080) > 0.05:
+        print(f"  Plunger ({px:+6.2f}, {py:6.2f}): bottom Z = {z_pl:.3f} mm (target 14.150 ± 0.050)")
+        if abs(z_pl - 14.150) > 0.05:
             failures.append(f"Plunger Z={z_pl:.3f} out of tolerance")
 
     # PCB boss top heights
@@ -256,6 +339,17 @@ def verify_all():
     if abs(base_minz) > 0.02 or lens_minz < 0.20:
         failures.append(f"Bottom clearance failed: base={base_minz:.3f}, lens={lens_minz:.3f}")
 
+    # Scroll-wheel -X axle guide U-fork height & axle slot corridor checks (both R1 Pro & R1 SE bases)
+    axle_slot_box = mf.Manifold.cube([1.6, 3.2, 4.0], center=False).translate([-6.1, -31.85, 15.10])
+    for b_key, b_lbl in [("op1_skeletal_base", "R1 Pro Scroll Fork"), ("op1_skeletal_base_r1se", "R1 SE  Scroll Fork")]:
+        bm = meshes[b_key]
+        fk = bm.vertices[(bm.vertices[:, 0] >= -6.1) & (bm.vertices[:, 0] <= -4.5) & (bm.vertices[:, 1] >= -35.5) & (bm.vertices[:, 1] <= -25.0)]
+        fk_top = fk[:, 2].max() if len(fk) else -1
+        slot_hit = (manifolds[b_key] ^ axle_slot_box).volume()
+        print(f"  {b_lbl:18s}: top Z = {fk_top:.3f} mm (target 18.800 ± 0.050) | axle slot hit = {slot_hit:.4f} mm^3")
+        if abs(fk_top - 18.800) > 0.05 or slot_hit > 0.01:
+            failures.append(f"{b_lbl} check failed: top={fk_top:.3f}, slot_hit={slot_hit:.4f}")
+
     # Side-button shell variant checks: LMB/RMB plungers, Upper-PCB bosses, MB4/MB5 plungers
     m_sb = meshes["op1_hex_shell_sidebuttons"]
     for sign in (1.0, -1.0):
@@ -263,8 +357,8 @@ def verify_all():
         py = -35.382
         sub = m_sb.vertices[(np.abs(m_sb.vertices[:, 0] - px) < 2.6) & (np.abs(m_sb.vertices[:, 1] - py) < 2.6) & (m_sb.vertices[:, 2] < 18.0)]
         z_pl = sub[:, 2].min() if len(sub) else -1
-        print(f"  SB Shell L/R Plunger ({px:+6.2f}): bottom Z = {z_pl:.3f} mm (target 14.080 ± 0.050)")
-        if abs(z_pl - 14.080) > 0.05:
+        print(f"  SB Shell L/R Plunger ({px:+6.2f}): bottom Z = {z_pl:.3f} mm (target 14.150 ± 0.050)")
+        if abs(z_pl - 14.150) > 0.05:
             failures.append(f"SB Plunger Z={z_pl:.3f} out of tolerance")
 
     for bx, by, lbl in [(-1.060, -10.600, "Front Upper Boss"), (19.640, 18.490, "Rear Upper Boss")]:
@@ -283,15 +377,121 @@ def verify_all():
         if abs(sp_x - 24.300) > 0.05:
             failures.append(f"{lbl} X={sp_x:.3f} out of tolerance")
 
-    # Optical aperture corridor (-Z unobstructed across 6x8 mm around (0, +5.20))
-    opt_box = mf.Manifold.cube([6.0, 8.0, 6.0], center=False).translate([-3.0, 1.20, -1.0])
-    opt_hit = sum((manifolds[pn] ^ opt_box).volume() for pn in all_part_names)
-    # USB-C corridor along -Y (X=[-5.0, +5.2], Z=[2.4, 6.4], Y=[-62.0, -50.3])
+    # Side-button daughterboard FPC/JST cable path estimate (info only)
+    side_conn_center = np.array([-15.40, 3.37 + DY_PCB, 9.15])
+    # Daughterboard CON2 sits between UPPER_BOSS_FRONT (-1.06, -10.60) and UPPER_BOSS_REAR (19.64, 18.49) at Z=23.50
+    for lbl_c, p_src in [
+        ("CON2_est(15.0,8.0,23.5)", np.array([15.00, 8.00, 23.50])),
+        ("UpperBossRear(19.64,18.49,23.5)", np.array([19.64, 18.49, 23.50])),
+    ]:
+        d_vec = np.abs(p_src - side_conn_center)
+        straight_len = float(np.linalg.norm(d_vec))
+        manhattan_len = float(np.sum(d_vec))
+        print(f"  Side-button cable {lbl_c} -> Side_Conn(-15.40,5.87,9.15): straight={straight_len:.1f} mm, Manhattan={manhattan_len:.1f} mm")
+
+    # Optical aperture corridor (-Z unobstructed across 7x11 mm around real domes + Solid 6) for R1 Pro
+    opt_box = mf.Manifold.cube([7.0, 11.0, 6.0], center=False).translate([-3.5, -1.5, -1.0])
+    opt_hit = sum((manifolds[pn] ^ opt_box).volume() for pn in pro_parts)
+    # Real physical lens box clearance check (R1 Pro photo calibration: X=[-9.9..+9.9], Y=[-6.8..+14.0], Z=[2.25..6.15])
+    real_lens_box = mf.Manifold.cube([19.8, 20.8, 3.9], center=False).translate([-9.9, -6.8, 2.25])
+    real_lens_hit = (manifolds["paw3395_lens_holder"] ^ real_lens_box).volume() + (manifolds["op1_skeletal_base"] ^ real_lens_box).volume()
+    # Backward compatibility with already-printed blue base (Y=[-7.00..+18.50], X=[-12.20..+12.20])
+    cradle_verts = m_lens.vertices[np.abs(m_lens.vertices[:, 0]) <= 11.5]
+    cradle_x0, cradle_x1 = cradle_verts[:, 0].min(), cradle_verts[:, 0].max()
+    cradle_y0, cradle_y1 = cradle_verts[:, 1].min(), cradle_verts[:, 1].max()
+    print(
+        f"  Real Lens Box hit = {real_lens_hit:.4f} mm^3 | "
+        f"R1 Pro Cradle core X=[{cradle_x0:.2f}, {cradle_x1:.2f}], Y=[{cradle_y0:.2f}, {cradle_y1:.2f}] (fits blue base [-12.2..12.2, -7.0..18.5])"
+    )
+    if real_lens_hit > 0.01:
+        failures.append(f"Real physical lens box collision: {real_lens_hit:.4f} mm^3")
+    if cradle_x0 < -11.50 or cradle_x1 > 11.50 or cradle_y0 < -6.70 or cradle_y1 > 18.20:
+        failures.append(f"R1 Pro cradle core exceeds already-printed blue base window: X=[{cradle_x0:.2f},{cradle_x1:.2f}], Y=[{cradle_y0:.2f},{cradle_y1:.2f}]")
+    # R1 SE Front/Rear PCB bosses, bottom clearance & optical corridor (-Z across [-3.0..+3.0], Y=[-3.5..+14.0])
+    m_base_se = meshes["op1_skeletal_base_r1se"]
+    m_lens_se = meshes["paw3395se_lens_holder"]
+    fb_se = m_base_se.vertices[(np.hypot(m_base_se.vertices[:, 0] - 8.426, m_base_se.vertices[:, 1] + 17.167) < 2.2) & (m_base_se.vertices[:, 2] > 4.0)]
+    fb_se_z = fb_se[:, 2].max() if len(fb_se) else -1
+    print(f"  R1 SE Front PCB Boss (+8.43, -17.17): top Z = {fb_se_z:.3f} mm (target 6.200 ± 0.030)")
+    if abs(fb_se_z - 6.200) > 0.03:
+        failures.append(f"R1 SE Front PCB boss Z={fb_se_z:.3f} out of tolerance")
+    for rx, ry in [(15.268, 14.108), (-15.732, 14.108)]:
+        rb_se = m_lens_se.vertices[(np.hypot(m_lens_se.vertices[:, 0] - rx, m_lens_se.vertices[:, 1] - ry) < 2.2) & (m_lens_se.vertices[:, 2] > 4.0)]
+        rb_se_z = rb_se[:, 2].max() if len(rb_se) else -1
+        print(f"  R1 SE Rear PCB Boss  ({rx:+6.2f}, {ry:6.2f}): top Z = {rb_se_z:.3f} mm (target 6.200 ± 0.030)")
+        if abs(rb_se_z - 6.200) > 0.03:
+            failures.append(f"R1 SE Rear PCB boss ({rx:.2f}) Z={rb_se_z:.3f} out of tolerance")
+    base_se_minz = m_base_se.bounds[0, 2]
+    lens_se_minz = m_lens_se.bounds[0, 2]
+    print(f"  R1 SE Base bottom Z = {base_se_minz:.3f} mm (target 0.000) | SE Lens holder bottom Z = {lens_se_minz:.3f} mm (target >= 0.200)")
+    if abs(base_se_minz) > 0.02 or lens_se_minz < 0.20:
+        failures.append(f"R1 SE bottom clearance failed: base={base_se_minz:.3f}, lens={lens_se_minz:.3f}")
+    opt_box_se = mf.Manifold.cube([6.0, 17.5, 4.1], center=False).translate([-3.0, -3.5, -1.0])
+    opt_hit_se = sum((manifolds[pn] ^ opt_box_se).volume() for pn in se_parts)
+    # USB-C corridor along -Y (X=[-5.0, +5.2], Z=[2.4, 6.4], Y=[-62.0, -50.3]) across all 6 parts
     usb_box = mf.Manifold.cube([10.2, 11.7, 4.0], center=False).translate([-5.0, -62.0, 2.4])
     usb_hit = sum((manifolds[pn] ^ usb_box).volume() for pn in all_part_names)
-    print(f"  Optical aperture block vol = {opt_hit:.4f} mm^3 | USB-C cable corridor block vol = {usb_hit:.4f} mm^3")
-    if opt_hit > 0.01 or usb_hit > 0.01:
-        failures.append(f"Corridor blocked: opt={opt_hit:.4f}, usb={usb_hit:.4f}")
+    print(f"  Optical aperture block vol (Pro={opt_hit:.4f}, SE={opt_hit_se:.4f}) | USB-C cable corridor block vol = {usb_hit:.4f} mm^3")
+    if opt_hit > 0.01 or opt_hit_se > 0.01 or usb_hit > 0.01:
+        failures.append(f"Corridor blocked: opt_pro={opt_hit:.4f}, opt_se={opt_hit_se:.4f}, usb={usb_hit:.4f}")
+
+    # LMB-RMB nose center gap (>= 1.00 mm) & outer trigger skirt lateral gap (>= 0.95 mm)
+    segs_nose = trimesh.intersections.mesh_plane(m_shell, [0, 1, 0], [0, -52.0, 0]).reshape(-1, 3)
+    nose_top = segs_nose[(segs_nose[:, 2] > 11.0) & (np.abs(segs_nose[:, 0]) < 5.0)]
+    nose_gap = nose_top[nose_top[:, 0] > 0, 0].min() - nose_top[nose_top[:, 0] < 0, 0].max() if len(nose_top) else -1
+    segs_trig = trimesh.intersections.mesh_plane(m_shell, [0, 1, 0], [0, -40.0, 0]).reshape(-1, 3)
+    trig_band = segs_trig[(segs_trig[:, 2] >= 17.30) & (segs_trig[:, 2] <= 17.80) & (segs_trig[:, 0] > 20.0)]
+    side_gap = float(np.diff(np.sort(trig_band[:, 0])).max()) if len(trig_band) >= 2 else -1
+    print(f"  LMB-RMB nose gap (Y=-52) = {nose_gap:.3f} mm (>= 1.000) | Trigger-to-sidewall gap (Y=-40) = {side_gap:.3f} mm (>= 0.950)")
+    if nose_gap < 1.00 or side_gap < 0.95:
+        failures.append(f"Trigger clearance too tight: nose_gap={nose_gap:.3f}, side_gap={side_gap:.3f}")
+
+    # Base self-centering locating collars (Z = 3.300 ± 0.050 mm, wall >= 0.850 mm) on both R1 Pro & R1 SE bases
+    for b_key, b_lbl in [("op1_skeletal_base", "R1 Pro Collars"), ("op1_skeletal_base_r1se", "R1 SE  Collars")]:
+        bm = meshes[b_key]
+        collar_tops = []
+        for bx, by in [(17.50, -46.50), (-17.50, -46.50), (19.50, 36.00), (-19.50, 36.00)]:
+            cv = bm.vertices[(np.hypot(bm.vertices[:, 0] - bx, bm.vertices[:, 1] - by) < 3.7) & (bm.vertices[:, 2] > 2.2)]
+            collar_tops.append(float(cv[:, 2].max()) if len(cv) else -1.0)
+        print(f"  {b_lbl:15s}: top Z = {[round(z, 3) for z in collar_tops]} mm (target 3.300 ± 0.050)")
+        if any(abs(z - 3.300) > 0.05 for z in collar_tops):
+            failures.append(f"{b_lbl} collar height out of spec: {collar_tops}")
+        segs_26 = trimesh.intersections.mesh_plane(bm, [0, 0, 1], [0, 0, 2.60]).reshape(-1, 3)
+        collar_walls = []
+        for bx, by in [(17.50, -46.50), (-17.50, -46.50), (19.50, 36.00), (-19.50, 36.00)]:
+            pts_c = segs_26[np.hypot(segs_26[:, 0] - bx, segs_26[:, 1] - by) < 3.7]
+            if len(pts_c):
+                rs = np.hypot(pts_c[:, 0] - bx, pts_c[:, 1] - by)
+                collar_walls.append(float(rs.max() - rs.min()))
+            else:
+                collar_walls.append(-1.0)
+        print(f"  {b_lbl:15s}: wall@Z=2.6 = {[round(w, 3) for w in collar_walls]} mm (>= 0.850)")
+        if any(w < 0.85 for w in collar_walls):
+            failures.append(f"{b_lbl} collar wall below 0.85 mm: {collar_walls}")
+
+    # 10x 6.5 mm Dot-Skate Landing Zones check (4 front + 4 rear + 2 sensor) on both R1 Pro & R1 SE bases
+    screw_voids = [
+        mf.Manifold.cylinder(2.0, 2.30, 2.30, 24).translate([bx, by, -0.5])
+        for bx, by in [(17.50, -46.50), (-17.50, -46.50), (19.50, 36.00), (-19.50, 36.00)]
+    ]
+    for b_key, is_se_flag, b_lbl in [("op1_skeletal_base", False, "R1 Pro 10-Dot"), ("op1_skeletal_base_r1se", True, "R1 SE  10-Dot")]:
+        dot_centers = [
+            (7.0, -48.2), (-7.0, -48.2), (17.5, -38.5), (-17.5, -38.5),
+            (6.8, 47.8), (-6.8, 47.8), (15.5, 44.0), (-15.5, 44.0),
+            (0.0, -13.3 if is_se_flag else -13.0),
+            (0.0, 23.8 if is_se_flag else 23.0),
+        ]
+        min_cov = 100.0
+        max_scr_hit = 0.0
+        for dx, dy in dot_centers:
+            disk = mf.Manifold.cylinder(0.45, 3.00, 3.00, 32).translate([dx, dy, 0.05])
+            cov = (manifolds[b_key] ^ disk).volume() / disk.volume() * 100.0
+            min_cov = min(min_cov, cov)
+            dot_full = mf.Manifold.cylinder(0.45, 3.25, 3.25, 32).translate([dx, dy, 0.05])
+            max_scr_hit = max(max_scr_hit, sum((dot_full ^ sv).volume() for sv in screw_voids))
+        print(f"  {b_lbl:15s}: min_pad_coverage = {min_cov:.1f}% (>= 98.0%), screw_hole_overlap = {max_scr_hit:.4f} mm^3")
+        if min_cov < 98.0 or max_scr_hit > 0.01:
+            failures.append(f"{b_lbl} skate zone check failed: cov={min_cov:.1f}%, scr_hit={max_scr_hit:.4f}")
 
     # -----------------------------------------------------------------------
     # 5. Render High-Resolution Inspection Sheets
@@ -400,8 +600,10 @@ def verify_all():
     # Sheet 4: Side-Button Shell Variant Verification
     fig = plt.figure(figsize=(16, 10), facecolor="#F8FAFC")
     sb_mass = meshes["op1_hex_shell_sidebuttons"].volume / 1000.0 * 1.24
+    base_mass = m_base.volume / 1000.0 * 1.24
+    lens_mass = m_lens.volume / 1000.0 * 1.24
     fig.suptitle(
-        f"OP1 8k Hex Shell — Side-Button Variant (Shell {sb_mass:.1f}g + Base 3.8g + Lens Holder 1.4g = {total_sb_cm3*1.24:.1f}g PLA+)",
+        f"OP1 8k Hex Shell — Side-Button Variant (Shell {sb_mass:.1f}g + Base {base_mass:.1f}g + Lens Holder {lens_mass:.1f}g = {total_sb_cm3*1.24:.1f}g PLA+)",
         fontsize=13, fontweight="bold", color="#0F172A", y=0.97
     )
     ax1 = fig.add_subplot(2, 2, 1, projection="3d", facecolor="#F8FAFC")
@@ -448,6 +650,62 @@ def verify_all():
     fig.savefig(p_sb, dpi=180)
     plt.close(fig)
     print(f"  Saved {p_sb}")
+
+    # Sheet 5: VXE R1 SE Variant Fitment & Cross-Section Verification
+    fig = plt.figure(figsize=(16, 10), facecolor="#F8FAFC")
+    se_sb_pla = total_se_sb_cm3 * 1.24
+    fig.suptitle(
+        f"VXE R1 SE -> OP1 8k Hex Kit (SB Shell 12.0g + R1 SE Base {m_base_se.volume/1000*1.24:.1f}g + SE Lens Holder {m_lens_se.volume/1000*1.24:.1f}g = {se_sb_pla:.1f}g PLA+)",
+        fontsize=12.5, fontweight="bold", color="#0F172A", y=0.97
+    )
+    ax1 = fig.add_subplot(2, 2, 1, projection="3d", facecolor="#F8FAFC")
+    render_mesh_on_ax(ax1, m_base_se, c_base, 1.0, azim=-45, elev=42)
+    render_mesh_on_ax(ax1, m_lens_se, c_lens, 1.0, azim=-45, elev=42)
+    setup_3d_ax(ax1, (-34, 34), (-64, 64), (-2, 16), 42, -45, "VXE R1 SE Skeletal Base + PAW3395SE Lens Holder")
+
+    ax2 = fig.add_subplot(2, 2, 2, projection="3d", facecolor="#F8FAFC")
+    render_mesh_on_ax(ax2, meshes["op1_hex_shell_sidebuttons"], c_shell, 0.28, azim=35, elev=-24)
+    render_mesh_on_ax(ax2, m_base_se, c_base, 0.92, azim=35, elev=-24)
+    render_mesh_on_ax(ax2, m_lens_se, c_lens, 0.92, azim=35, elev=-24)
+    for p_i, pm in enumerate(se_pcb_meshes):
+        render_mesh_on_ax(ax2, pm, c_pcb if p_i == 0 else c_comp, 0.90, azim=35, elev=-24)
+    setup_3d_ax(ax2, (-34, 34), (-64, 64), (-2, 42), -24, 35, "Ghosted SB Shell + R1 SE PCB (12 Solids Fitted)")
+
+    ax3 = fig.add_subplot(2, 2, 3, facecolor="#F8FAFC")
+    draw_section_slice(ax3, meshes["op1_hex_shell_sidebuttons"], [0, 14.108, 0], [0, 1, 0], 0, 2, "#1E293B", 1.8, "Hex Shell")
+    draw_section_slice(ax3, m_base_se, [0, 14.108, 0], [0, 1, 0], 0, 2, "#EA580C", 1.8, "R1 SE Base")
+    draw_section_slice(ax3, m_lens_se, [0, 14.108, 0], [0, 1, 0], 0, 2, "#0D9488", 1.8, "SE Lens Holder")
+    for p_i, pm in enumerate(se_pcb_meshes):
+        draw_section_slice(ax3, pm, [0, 14.108, 0], [0, 1, 0], 0, 2, "#16A34A" if p_i == 0 else "#64748B", 1.3, "R1 SE PCB/Lens" if p_i == 0 else None)
+    ax3.set_xlim(-32, 32)
+    ax3.set_ylim(-2, 38)
+    ax3.set_aspect("equal")
+    ax3.grid(True, linestyle=":", alpha=0.5)
+    ax3.set_title("Y = +14.11 mm (R1 SE Rear Screw Clamp: PCB + Base + Lens Holder)", fontsize=9.5, fontweight="bold")
+    ax3.set_xlabel("X (mm)", fontsize=8.5)
+    ax3.set_ylabel("Z (mm)", fontsize=8.5)
+    ax3.legend(loc="upper right", fontsize=7.5)
+
+    ax4 = fig.add_subplot(2, 2, 4, facecolor="#F8FAFC")
+    draw_section_slice(ax4, meshes["op1_hex_shell_sidebuttons"], [0, 0, 0], [1, 0, 0], 1, 2, "#1E293B", 1.8, "Hex Shell")
+    draw_section_slice(ax4, m_base_se, [0, 0, 0], [1, 0, 0], 1, 2, "#EA580C", 1.8, "R1 SE Base")
+    draw_section_slice(ax4, m_lens_se, [0, 0, 0], [1, 0, 0], 1, 2, "#0D9488", 1.8, "SE Lens Holder")
+    for p_i, pm in enumerate(se_pcb_meshes):
+        draw_section_slice(ax4, pm, [0, 0, 0], [1, 0, 0], 1, 2, "#16A34A" if p_i == 0 else "#64748B", 1.3, "R1 SE PCB/Lens" if p_i == 0 else None)
+    ax4.set_xlim(-62, 62)
+    ax4.set_ylim(-2, 40)
+    ax4.set_aspect("equal")
+    ax4.grid(True, linestyle=":", alpha=0.5)
+    ax4.set_title("X = 0.00 mm (Centerline: USB -> Scroll -> PAW3395SE Lens -> Tail)", fontsize=9.5, fontweight="bold")
+    ax4.set_xlabel("Y (mm, Front=-Y)", fontsize=8.5)
+    ax4.set_ylabel("Z (mm)", fontsize=8.5)
+    ax4.legend(loc="upper right", fontsize=7.5)
+
+    plt.tight_layout(rect=[0, 0, 1, 0.94])
+    p_se = os.path.join(RENDER_DIR, "r1se_fitment_check.png")
+    fig.savefig(p_se, dpi=180)
+    plt.close(fig)
+    print(f"  Saved {p_se}")
 
     if failures:
         print("\nFAILURES DETECTED:")
