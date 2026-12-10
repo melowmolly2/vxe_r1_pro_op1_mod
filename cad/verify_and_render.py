@@ -224,6 +224,9 @@ def verify_all():
     # Check scroll-20mm.obj aligned on PCB scroll axle (center (0, -32.75+DY_PCB, 10.90+DZ_PCB))
     m_scr20 = trimesh.load(SCROLL_20_OBJ, force="mesh")
     m_s20 = m_scr20.copy()
+    m_s20.merge_vertices(merge_tex=True, merge_norm=True)
+    trimesh.repair.fix_winding(m_s20)
+    trimesh.repair.fix_normals(m_s20)
     c_s20 = (m_s20.bounds[0] + m_s20.bounds[1]) / 2.0
     m_s20.vertices -= c_s20
     rot_z90 = trimesh.transformations.rotation_matrix(np.pi / 2.0, [0, 0, 1])
@@ -259,10 +262,13 @@ def verify_all():
         if v > 0.01:
             failures.append(f"R1SE Collision {pn} ^ Scroll_20mm_obj = {v:.4f} mm^3")
 
-    # Stock R1 Pro Max 502540 LiPo battery rotated (40 x 25 x 5 mm + 0.5 mm margin each side = 41 x 26 x 6 mm)
-    # Placed centered X=0, Y=[15.5, 41.5], Z=[11.5, 17.5] (actual cell X=[-20.0,+20.0], Y=[16.0,41.0], Z=[12.0,17.0])
-    bat_box = mf.Manifold.cube([41.0, 26.0, 6.0], center=False).translate([-20.5, 15.5, 11.5])
-    print("\n=== 3C. STOCK 502540 ROTATED BATTERY (40x25x5 + 0.5mm MARGIN) COLLISION CHECKS ===")
+    # Stock R1 Pro Max 502540 LiPo battery rotated (44 x 25 x 5 mm incl. Kapton BMS + 0.5 mm margin = 45 x 26 x 6 mm)
+    # Placed centered X=0, Y=[10.0, 36.0], Z=[13.5, 19.5] (actual cell X=[-22.0,+22.0], Y=[10.5,35.5], Z=[14.0,19.0])
+    # Plus +4 mm wire exit zone at +X,-Y corner (X=[+22.5,+26.5], Y=[10.0,20.0], Z=[13.5,18.5]) toward Battery_Conn
+    bat_cell_box = mf.Manifold.cube([45.0, 26.0, 6.0], center=False).translate([-22.5, 10.0, 13.5])
+    bat_wire_box = mf.Manifold.cube([4.0, 10.0, 5.0], center=False).translate([22.5, 10.0, 13.5])
+    bat_box = bat_cell_box + bat_wire_box
+    print("\n=== 3C. STOCK 502540 ROTATED BATTERY (44x25x5 + 0.5mm MARGIN + WIRE) COLLISION CHECKS ===")
     bat_pro_vols = [(manifolds[pn] ^ bat_box).volume() for pn in pro_parts]
     print(f"  {'Bat502540_Pro':15s}: " + ", ".join(f"{'sb' if 'sidebuttons' in pn else pn[:5]}={v:.4f}" for pn, v in zip(pro_parts, bat_pro_vols)))
     for pn, v in zip(pro_parts, bat_pro_vols):
@@ -281,27 +287,23 @@ def verify_all():
     if bat_pcb_pro > 0.01 or bat_pcb_se > 0.01:
         failures.append(f"Battery_502540 ^ PCB collision: pro={bat_pcb_pro:.4f}, se={bat_pcb_se:.4f}")
 
-    # Approximate side-button daughterboard dummy (from FCC photo)
-    p0_sb = np.array([-1.06, -10.60])
-    p1_sb = np.array([19.64, 18.49])
-    u_sb = (p1_sb - p0_sb) / np.linalg.norm(p1_sb - p0_sb)
-    e0_sb = p0_sb - 3.0 * u_sb
-    e1_sb = p1_sb + 3.0 * u_sb
-    c0_sb = mf.Manifold.cylinder(1.2, 6.0, 6.0, 24).translate([float(e0_sb[0]), float(e0_sb[1]), 22.3])
-    c1_sb = mf.Manifold.cylinder(1.2, 6.0, 6.0, 24).translate([float(e1_sb[0]), float(e1_sb[1]), 22.3])
-    sb_board = (c0_sb + c1_sb).hull()
-    sb_sw5 = mf.Manifold.cube([6.2, 6.8, 5.9], center=False).translate([18.0, -16.0 - 3.4, 17.6])
-    sb_sw4 = mf.Manifold.cube([6.2, 6.8, 5.9], center=False).translate([18.0, 0.9 - 3.4, 17.6])
-    sb_dummy = sb_board + sb_sw5 + sb_sw4
-    print("\n=== 3D. SIDE-BUTTON DAUGHTERBOARD DUMMY (APPROXIMATE) ===")
+    # Realistic T-shaped DM119-KEY daughterboard dummy (from FCC photos, T=0.8 mm at Z=[22.7, 23.5])
+    pcb_spine = mf.Manifold.cube([6.8, 43.0, 0.8], center=False).translate([16.8, -22.0, 22.7])
+    pcb_toptab = mf.Manifold.cube([7.5, 6.0, 0.8], center=False).translate([10.5, -25.0, 22.7])
+    pcb_arm = mf.Manifold.cube([21.3, 5.8, 0.8], center=False).translate([-3.8, -13.5, 22.7])
+    con2_box = mf.Manifold.cube([8.0, 5.5, 2.5], center=False).translate([5.0, -7.5, 20.2])
+    sb_sw5 = mf.Manifold.cube([6.2, 6.8, 5.1], center=False).translate([18.0, -19.4, 17.6])
+    sb_sw4 = mf.Manifold.cube([6.2, 6.8, 5.1], center=False).translate([18.0, -2.5, 17.6])
+    sb_dummy = pcb_spine + pcb_toptab + pcb_arm + con2_box + sb_sw5 + sb_sw4
+    print("\n=== 3D. DM119-KEY T-SHAPED DAUGHTERBOARD + CON2 DUMMY ===")
     sb_shell_hit = (sb_dummy ^ manifolds["op1_hex_shell_sidebuttons"]).volume()
     sb_pro_hit = sum((sb_dummy ^ pmf).volume() for pmf in pro_pcb_mfs) + (sb_dummy ^ s20_mf).volume()
     sb_se_hit = sum((sb_dummy ^ pmf).volume() for pmf in se_pcb_mfs) + (sb_dummy ^ s20_mf).volume()
     sb_bat_hit = (sb_dummy ^ bat_box).volume()
-    print(f"  Dummy ^ op1_hex_shell_sidebuttons (info, approx): {sb_shell_hit:.4f} mm^3")
-    print(f"  Dummy ^ Pro_PCBs+Scroll20 = {sb_pro_hit:.4f} mm^3 | Dummy ^ SE_PCBs+Scroll20 = {sb_se_hit:.4f} mm^3 | Dummy ^ Bat502540 = {sb_bat_hit:.4f} mm^3")
-    if sb_pro_hit > 0.01 or sb_se_hit > 0.01 or sb_bat_hit > 0.01:
-        failures.append(f"Side-button dummy collision: pro={sb_pro_hit:.4f}, se={sb_se_hit:.4f}, bat={sb_bat_hit:.4f}")
+    print(f"  Dummy ^ op1_hex_shell_sidebuttons = {sb_shell_hit:.4f} mm^3 | Dummy ^ Bat502540 = {sb_bat_hit:.4f} mm^3")
+    print(f"  Dummy ^ Pro_PCBs+Scroll20 = {sb_pro_hit:.4f} mm^3 | Dummy ^ SE_PCBs+Scroll20 = {sb_se_hit:.4f} mm^3")
+    if sb_shell_hit > 0.01 or sb_pro_hit > 0.01 or sb_se_hit > 0.01 or sb_bat_hit > 0.01:
+        failures.append(f"DM119-KEY dummy collision: shell={sb_shell_hit:.4f}, pro={sb_pro_hit:.4f}, se={sb_se_hit:.4f}, bat={sb_bat_hit:.4f}")
 
     print("\n=== 4. FUNCTIONAL DIMENSION & LINE-OF-SIGHT CHECKS ===")
     m_shell = meshes["op1_hex_shell"]
@@ -377,12 +379,10 @@ def verify_all():
         if abs(sp_x - 24.300) > 0.05:
             failures.append(f"{lbl} X={sp_x:.3f} out of tolerance")
 
-    # Side-button daughterboard FPC/JST cable path estimate (info only)
+    # Side-button daughterboard FPC/JST cable path from measured CON2 (+8.86, -3.21, 21.5) -> Side_Conn (-15.40, 5.87, 9.15)
     side_conn_center = np.array([-15.40, 3.37 + DY_PCB, 9.15])
-    # Daughterboard CON2 sits between UPPER_BOSS_FRONT (-1.06, -10.60) and UPPER_BOSS_REAR (19.64, 18.49) at Z=23.50
     for lbl_c, p_src in [
-        ("CON2_est(15.0,8.0,23.5)", np.array([15.00, 8.00, 23.50])),
-        ("UpperBossRear(19.64,18.49,23.5)", np.array([19.64, 18.49, 23.50])),
+        ("CON2(+8.86,-3.21,21.5)", np.array([8.86, -3.21, 21.50])),
     ]:
         d_vec = np.abs(p_src - side_conn_center)
         straight_len = float(np.linalg.norm(d_vec))
@@ -468,6 +468,21 @@ def verify_all():
         print(f"  {b_lbl:15s}: wall@Z=2.6 = {[round(w, 3) for w in collar_walls]} mm (>= 0.850)")
         if any(w < 0.85 for w in collar_walls):
             failures.append(f"{b_lbl} collar wall below 0.85 mm: {collar_walls}")
+
+    # Rear clamping-bridge wall thickness around D=5.30 mm guide holes at Z=2.35 mm (>= 0.750 mm for MJF PA12)
+    for b_key, ry_b, b_lbl in [("op1_skeletal_base", 12.108, "R1 Pro Bridges"), ("op1_skeletal_base_r1se", 14.108, "R1 SE  Bridges")]:
+        segs_235 = trimesh.intersections.mesh_plane(meshes[b_key], [0, 0, 1], [0, 0, 2.35]).reshape(-1, 3)
+        bridge_walls = []
+        for rx_b in (15.268, -15.732):
+            pts_b = segs_235[(np.abs(segs_235[:, 1] - ry_b) < 0.25) & (np.abs(segs_235[:, 0] - rx_b) < 4.5)]
+            xs_l = pts_b[pts_b[:, 0] < rx_b, 0]
+            xs_r = pts_b[pts_b[:, 0] > rx_b, 0]
+            w_l = float(xs_l.max() - xs_l.min()) if len(xs_l) >= 2 else -1.0
+            w_r = float(xs_r.max() - xs_r.min()) if len(xs_r) >= 2 else -1.0
+            bridge_walls.extend([w_l, w_r])
+        print(f"  {b_lbl:15s}: wall@Z=2.35 = {[round(w, 3) for w in bridge_walls]} mm (>= 0.750)")
+        if any(w < 0.75 for w in bridge_walls):
+            failures.append(f"{b_lbl} wall below 0.75 mm: {bridge_walls}")
 
     # 10x 6.5 mm Dot-Skate Landing Zones check (4 front + 4 rear + 2 sensor) on both R1 Pro & R1 SE bases
     screw_voids = [

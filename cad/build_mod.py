@@ -102,8 +102,9 @@ UPPER_BOSS_REAR = (19.640, 18.490)
 MB5_PLUNGER_CENTER = (24.300, -16.000, 20.500)
 MB4_PLUNGER_CENTER = (24.300, 0.900, 20.700)
 
-# 0.4 mm FDM nozzle tolerances
-PILOT_HOLE_D = 1.78       # M2 self-tapping boss ID (tuned for MJF PA12 + FDM)
+# MJF PA12 & 0.4 mm FDM nozzle tolerances
+PILOT_HOLE_D = 1.84       # M2 self-tapping boss ID (tuned for MJF PA12)
+POWDER_DRAIN_D = 1.20     # PA12 unsintered powder drain-hole diameter
 CLEARANCE_HOLE_D = 2.40   # M2 clearance through-hole
 COUNTERBORE_D = 4.60      # M2 pan-head counterbore
 COUNTERBORE_DEPTH = 1.05
@@ -414,7 +415,7 @@ def build_op1_hex_shell(op1_solids, with_sidebuttons=False):
     hinge_parts = {}
     for sign in (1.0, -1.0):
         strap = (
-            Box(11.5, 6.2, 1.10)
+            Box(11.5, 6.2, 0.85)
             .rotate(Axis.X, 18.5)
             .rotate(Axis.Y, 14.0 * sign)
             .moved(Location((12.0 * sign, -12.65, 31.20)))
@@ -488,7 +489,10 @@ def build_op1_hex_shell(op1_solids, with_sidebuttons=False):
         hole = Cylinder(radius=PILOT_HOLE_D / 2.0, height=7.00, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
             Location((bx, by, 1.90))
         )
-        boss_holes.append(hole)
+        drain = Cylinder(radius=POWDER_DRAIN_D / 2.0, height=2.30, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((bx, by, 8.40))
+        )
+        boss_holes.extend([hole, drain])
 
     for bx, by in SHELL_SCREWS_REAR:
         sign = 1.0 if bx > 0 else -1.0
@@ -524,7 +528,10 @@ def build_op1_hex_shell(op1_solids, with_sidebuttons=False):
         hole = Cylinder(radius=PILOT_HOLE_D / 2.0, height=8.20, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
             Location((bx, by, 1.90))
         )
-        boss_holes.append(hole)
+        drain = Cylinder(radius=POWDER_DRAIN_D / 2.0, height=2.40, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((bx, by, 9.60))
+        )
+        boss_holes.extend([hole, drain])
 
     # Fuse trigger assemblies sequentially first, then fuse into body_sym + bosses into 1 single solid
     t_pos_asm = fast_fuse([t_pos, plunger_parts[1.0], hinge_parts[1.0]])
@@ -566,16 +573,26 @@ def build_op1_hex_shell(op1_solids, with_sidebuttons=False):
         )
         rear_upper_post = fast_cut(fast_fuse([rear_upper_post, rear_side_gusset]), [rear_top_cut])
 
-        # Upper-PCB M2 self-tapping pilot holes (ID=1.88 mm)
+        # Upper-PCB M2 self-tapping pilot holes (ID=1.84 mm) + lateral PA12 powder-drain vents
         extra_cut.append(
             Cylinder(radius=PILOT_HOLE_D / 2.0, height=5.50, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
                 Location((fx_u, fy_u, UPPER_PCB_Z - 0.10))
             )
         )
         extra_cut.append(
+            Cylinder(radius=POWDER_DRAIN_D / 2.0, height=4.50, align=(Align.CENTER, Align.CENTER, Align.MIN))
+            .rotate(Axis.Y, -90.0)
+            .moved(Location((fx_u, fy_u, 27.60)))
+        )
+        extra_cut.append(
             Cylinder(radius=PILOT_HOLE_D / 2.0, height=5.00, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
                 Location((rx_u, ry_u, UPPER_PCB_Z - 0.10))
             )
+        )
+        extra_cut.append(
+            Cylinder(radius=POWDER_DRAIN_D / 2.0, height=4.50, align=(Align.CENTER, Align.CENTER, Align.MIN))
+            .rotate(Axis.Y, -90.0)
+            .moved(Location((rx_u, ry_u, 27.20)))
         )
 
         # (2) OP1-arched, 3D-pillowed MB5 & MB4 thumb caps contoured to the curved +X shell wall
@@ -761,8 +778,8 @@ def build_op1_skeletal_base(body_sym, variant="r1pro"):
         win_outer = Polygon([(-12.7, -10.8), (12.7, -10.8), (12.7, 21.3), (-12.7, 21.3)])
         win_inner = Polygon([(-10.7, -8.8), (10.7, -8.8), (10.7, 19.3), (-10.7, 19.3)])
     else:
-        win_outer = Polygon([(-14.2, -10.5), (14.2, -10.5), (14.2, 20.5), (-14.2, 20.5)])
-        win_inner = Polygon([(-12.2, -8.5), (12.2, -8.5), (12.2, 18.5), (-12.2, 18.5)])
+        win_outer = Polygon([(-13.8, -10.5), (13.8, -10.5), (13.8, 20.5), (-13.8, 20.5)])
+        win_inner = Polygon([(-11.8, -8.5), (11.8, -8.5), (11.8, 18.5), (-11.8, 18.5)])
     truss_polys.append(win_outer.difference(win_inner))
 
     # Rear lens-holder clamping pillar footprints (supporting the Z=1.60 bridge)
@@ -780,8 +797,8 @@ def build_op1_skeletal_base(body_sym, variant="r1pro"):
     add_strut((-14.4, -32.4), (-23.2, -18.0), 2.0)
     add_strut((14.4, -32.4), (23.2, -18.0), 2.0)
 
-    wx_in, wy_in_f = (-10.7, -8.8) if is_se else (-12.2, -8.5)
-    wx_frame = 11.9 if is_se else 13.4
+    wx_in, wy_in_f = (-10.7, -8.8) if is_se else (-11.8, -8.5)
+    wx_frame = 11.9 if is_se else 13.0
     wy_frame_f = -9.8 if is_se else -9.5
     wy_frame_r = 20.5 if is_se else 19.7
     add_strut((-14.4, -32.4), (wx_in, wy_in_f), 2.1)
@@ -914,7 +931,7 @@ def build_op1_skeletal_base(body_sym, variant="r1pro"):
         p2 = Cylinder(radius=2.35, height=2.30, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
             Location((rx, py_r, 0.80))
         )
-        span = Box(5.60, 12.80, 1.50, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+        span = Box(7.40, 12.80, 1.50, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
             Location((rx, ry, 1.60))
         )
         collar_cut = Cylinder(radius=2.65, height=5.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
@@ -957,10 +974,15 @@ def build_op1_skeletal_base(body_sym, variant="r1pro"):
             )
         )
 
-    # Front PCB boss pilot hole (Z = 0.80 .. 6.25)
+    # Front PCB boss pilot hole (Z = 0.80 .. 6.40) + PA12 bottom powder-drain vent
     screw_cuts.append(
         Cylinder(radius=PILOT_HOLE_D / 2.0, height=5.60, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
             Location((fx, fy, 0.80))
+        )
+    )
+    screw_cuts.append(
+        Cylinder(radius=POWDER_DRAIN_D / 2.0, height=1.80, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+            Location((fx, fy, -0.50))
         )
     )
 
@@ -980,7 +1002,7 @@ def build_op1_skeletal_base(body_sym, variant="r1pro"):
             Location((-13.5, ry_rear, -0.40))
         )
     else:
-        sensor_clear = Box(24.4, 27.0, 6.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+        sensor_clear = Box(23.6, 27.0, 6.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
             Location((0.0, 5.00, -0.5))
         )
         wing_slot_l = Box(9.5, 5.8, 2.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
@@ -1046,11 +1068,7 @@ def build_paw3395_lens_holder(variant="r1pro"):
             with Locations(LENS_OPTICAL_CENTER):
                 SlotOverall(width=16.0, height=10.4, rotation=90)
         opt_cut = extrude(opt_sk.sketch, amount=5.0).moved(Location((0, 0, -0.5)))
-        weight_cuts = [
-            Cylinder(radius=1.4, height=4.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(Location((sx, sy, -0.5)))
-            for sx in (-7.8, 7.8)
-            for sy in (-2.2, 13.5)
-        ]
+        weight_cuts = []
 
     # 2 Integrated Rear PCB standoffs rising from Z=0.25 to Z=6.200 mm (OD=4.80 mm)
     standoff_l = Cylinder(radius=2.40, height=6.200 - LENS_HOLDER_Z0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
@@ -1061,15 +1079,21 @@ def build_paw3395_lens_holder(variant="r1pro"):
     )
     holder = fast_fuse([cradle_outer, wing_l, wing_r, standoff_l, standoff_r])
 
-    # 2 Rear M2 self-tapping pilot holes (D=1.88 mm, Z=1.10..6.60)
+    # 2 Rear M2 self-tapping pilot holes (D=1.84 mm, Z=1.10..6.60) + PA12 bottom powder-drain vents
     pilot_l = Cylinder(radius=PILOT_HOLE_D / 2.0, height=5.5, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
         Location((rear_l[0], rear_l[1], 1.10))
     )
     pilot_r = Cylinder(radius=PILOT_HOLE_D / 2.0, height=5.5, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
         Location((rear_r[0], rear_r[1], 1.10))
     )
+    drain_l = Cylinder(radius=POWDER_DRAIN_D / 2.0, height=2.1, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+        Location((rear_l[0], rear_l[1], -0.50))
+    )
+    drain_r = Cylinder(radius=POWDER_DRAIN_D / 2.0, height=2.1, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+        Location((rear_r[0], rear_r[1], -0.50))
+    )
 
-    holder = fast_cut(holder, [lens_pocket, opt_cut, pilot_l, pilot_r] + weight_cuts)
+    holder = fast_cut(holder, [lens_pocket, opt_cut, pilot_l, pilot_r, drain_l, drain_r] + weight_cuts)
     print(f"    {holder_name} built in {time.time() - t0:.2f}s | valid={holder.is_valid}, vol={holder.volume:.1f} mm^3")
     return holder
 
@@ -1151,26 +1175,25 @@ def main():
     lens_se_m = shape_to_trimesh(lens_se_solid, tolerance=0.02)
     lens_se_m.visual.face_colors = [35, 165, 150, 255]
 
-    # Visual battery body for GLB preview: rotated stock FPZ 502540 (40 x 25 x 5 mm) at [0.0, 28.5, 14.5]
-    bat_502540_mesh = trimesh.creation.box(extents=[40.0, 25.0, 5.0])
-    bat_502540_mesh.apply_translation([0.0, 28.5, 14.5])
+    # Visual battery body for GLB preview: rotated stock FPZ 502540 (44 x 25 x 5 mm incl. Kapton BMS) at [0.0, 23.0, 16.5]
+    bat_502540_mesh = trimesh.creation.box(extents=[44.0, 25.0, 5.0])
+    bat_502540_mesh.apply_translation([0.0, 23.0, 16.5])
     bat_502540_mesh.visual.face_colors = [200, 205, 215, 255]
 
-    # Visual approximate side-button daughterboard dummy for sidebuttons GLB previews
-    p0_sb = np.array([-1.06, -10.60])
-    p1_sb = np.array([19.64, 18.49])
-    v_sb = p1_sb - p0_sb
-    len_sb = float(np.linalg.norm(v_sb))
-    ang_sb = math.atan2(v_sb[1], v_sb[0])
-    mid_sb = 0.5 * (p0_sb + p1_sb)
-    sb_board_m = trimesh.creation.box(extents=[len_sb + 6.0, 12.0, 1.2])
-    sb_board_m.apply_transform(trimesh.transformations.rotation_matrix(ang_sb, [0, 0, 1]))
-    sb_board_m.apply_translation([float(mid_sb[0]), float(mid_sb[1]), 22.9])
-    sb_sw5_m = trimesh.creation.box(extents=[6.2, 6.8, 5.9])
-    sb_sw5_m.apply_translation([21.1, -16.0, 20.55])
-    sb_sw4_m = trimesh.creation.box(extents=[6.2, 6.8, 5.9])
-    sb_sw4_m.apply_translation([21.1, 0.9, 20.55])
-    sb_dummy_mesh = trimesh.util.concatenate([sb_board_m, sb_sw5_m, sb_sw4_m])
+    # Visual T-shaped DM119-KEY daughterboard dummy (from FCC photos) for sidebuttons GLB previews
+    sb_spine_m = trimesh.creation.box(extents=[6.8, 43.0, 0.8])
+    sb_spine_m.apply_translation([16.8 + 3.4, -22.0 + 21.5, 22.7 + 0.4])
+    sb_toptab_m = trimesh.creation.box(extents=[7.5, 6.0, 0.8])
+    sb_toptab_m.apply_translation([10.5 + 3.75, -25.0 + 3.0, 22.7 + 0.4])
+    sb_arm_m = trimesh.creation.box(extents=[21.3, 5.8, 0.8])
+    sb_arm_m.apply_translation([-3.8 + 10.65, -13.5 + 2.9, 22.7 + 0.4])
+    sb_con2_m = trimesh.creation.box(extents=[8.0, 5.5, 2.5])
+    sb_con2_m.apply_translation([5.0 + 4.0, -7.5 + 2.75, 20.2 + 1.25])
+    sb_sw5_m = trimesh.creation.box(extents=[6.2, 6.8, 5.1])
+    sb_sw5_m.apply_translation([18.0 + 3.1, -19.4 + 3.4, 17.6 + 2.55])
+    sb_sw4_m = trimesh.creation.box(extents=[6.2, 6.8, 5.1])
+    sb_sw4_m.apply_translation([18.0 + 3.1, -2.5 + 3.4, 17.6 + 2.55])
+    sb_dummy_mesh = trimesh.util.concatenate([sb_spine_m, sb_toptab_m, sb_arm_m, sb_con2_m, sb_sw5_m, sb_sw4_m])
     sb_dummy_mesh.visual.face_colors = [40, 45, 55, 220]
 
     for shell_key, b_key, b_m, l_key, l_m, pcbs, glb_name in [
