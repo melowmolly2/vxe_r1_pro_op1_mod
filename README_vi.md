@@ -14,8 +14,10 @@ Toàn bộ chi tiết được xuất ra cả file **B-Rep STEP** hợp lệ 1 k
 
 | Chi tiết | File STEP | File STL | Thể tích | PLA+ (1.24 g/cm³) | ABS / PA12 (1.05 g/cm³) |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| **Vỏ OP1 Hex (Siêu nhẹ)** | [`step/op1_hex_shell.step`](step/op1_hex_shell.step) | [`stl/op1_hex_shell.stl`](stl/op1_hex_shell.stl) | 9.86 cm³ | 12.23 g | 10.35 g |
-| **Vỏ OP1 Hex (Có nút hông)** | [`step/op1_hex_shell_sidebuttons.step`](step/op1_hex_shell_sidebuttons.step) | [`stl/op1_hex_shell_sidebuttons.stl`](stl/op1_hex_shell_sidebuttons.stl) | 10.47 cm³ | 12.98 g | 10.99 g |
+| **Vỏ OP1 Hex (Siêu nhẹ — MJF `0.85 mm`)** | [`step/op1_hex_shell.step`](step/op1_hex_shell.step) | [`stl/op1_hex_shell.stl`](stl/op1_hex_shell.stl) | 9.86 cm³ | 12.23 g | 10.35 g |
+| **Vỏ OP1 Hex (Nút hông — MJF `0.85 mm`)** | [`step/op1_hex_shell_sidebuttons.step`](step/op1_hex_shell_sidebuttons.step) | [`stl/op1_hex_shell_sidebuttons.stl`](stl/op1_hex_shell_sidebuttons.stl) | 10.47 cm³ | 12.98 g | 10.99 g |
+| **Vỏ OP1 Hex (Siêu nhẹ — FDM `1.02 mm`)** | [`step/op1_hex_shell_fdm.step`](step/op1_hex_shell_fdm.step) | [`stl/op1_hex_shell_fdm.stl`](stl/op1_hex_shell_fdm.stl) | 9.88 cm³ | 12.25 g | 10.37 g |
+| **Vỏ OP1 Hex (Nút hông — FDM `1.02 mm`)** | [`step/op1_hex_shell_sidebuttons_fdm.step`](step/op1_hex_shell_sidebuttons_fdm.step) | [`stl/op1_hex_shell_sidebuttons_fdm.stl`](stl/op1_hex_shell_sidebuttons_fdm.stl) | 10.49 cm³ | 13.00 g | 11.01 g |
 | **Khung đáy (R1 Pro)** | [`step/op1_skeletal_base.step`](step/op1_skeletal_base.step) | [`stl/op1_skeletal_base.stl`](stl/op1_skeletal_base.stl) | 3.83 cm³ | 4.75 g | 4.02 g |
 | **Ngàm Lens PAW3395 (R1 Pro)** | [`step/paw3395_lens_holder.step`](step/paw3395_lens_holder.step) | [`stl/paw3395_lens_holder.stl`](stl/paw3395_lens_holder.stl) | 1.12 cm³ | 1.39 g | 1.18 g |
 | **Khung đáy (R1 SE)** | [`step/op1_skeletal_base_r1se.step`](step/op1_skeletal_base_r1se.step) | [`stl/op1_skeletal_base_r1se.stl`](stl/op1_skeletal_base_r1se.stl) | 3.83 cm³ | 4.74 g | 4.02 g |
@@ -37,8 +39,9 @@ Toàn bộ chi tiết được xuất ra cả file **B-Rep STEP** hợp lệ 1 k
 
 - **MJF PA12 (Khuyến nghị hàng đầu):** Đặt in **HP Jet Fusion PA12 (bắn cát mịn, nhuộm đen)**. Không cần support; toàn bộ độ dày thành tối thiểu (`>= 0.79–0.85 mm`), bản lề dẻo (`0.85 mm`) và khe hở (`>= 0.90 mm`) đều đã được tối ưu cho PA12. Trước khi vặn vít, hãy dùng súng xịt khí nén thổi xuyên qua tất cả các lỗ ren M2 `D = 1.84 mm` và lỗ thoát bột `D = 1.20 mm` để đẩy sạch bột PA12 chưa thiêu kết tránh kẹt mũi ốc.
 
-| Thông số | `op1_hex_shell` / `op1_hex_shell_sidebuttons` | `op1_skeletal_base` / `_r1se` | `paw3395_lens_holder` / `paw3395se_` |
+| Thông số | `op1_hex_shell` / `_sidebuttons` (`_fdm` cho FDM) | `op1_skeletal_base` / `_r1se` | `paw3395_lens_holder` / `paw3395se_` |
 | :--- | :--- | :--- | :--- |
+| **Chọn file vỏ** | **MJF PA12:** dùng bản thường (`0.85 mm` bản lề). **In FDM:** dùng bản **`*_fdm`** (`1.02 mm` bản lề bền lớp in hơn) | Dùng chung cho cả MJF và FDM | Dùng chung cho cả MJF và FDM |
 | **Vật liệu** | **MJF PA12** (tốt nhất, nhuộm đen) / **PETG** (FDM) / PLA+ dẻo (vd. eSun PLA+) / ABS-ASA (máy có buồng kín) — *tránh PLA matte/silk, PA-CF/PETG-CF, resin SLA thường và TPU cho bản lề dẻo* | **MJF PA12** / PLA+ / PETG / PA-CF | **MJF PA12** (nhuộm đen) / **PETG / PLA+ đen đục** — bắt buộc đục/tối màu để chắn ánh sáng LED lọt |
 | **Đầu phun / Độ cao lớp (FDM)** | 0.4 mm / **0.12–0.16 mm** | 0.4 mm / **0.16–0.20 mm** | 0.4 mm / **0.12–0.16 mm** |
 | **Số tường / Độ đặc (FDM)** | **3 tường (walls)**, 100% infill | **3 tường (walls)**, 100% infill | **3 tường (walls)**, 100% infill |

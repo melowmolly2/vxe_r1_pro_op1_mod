@@ -338,11 +338,11 @@ def _make_curved_slot_cutter(z_off, y0=-21.20, y1=5.20, half_w=0.30, x0=25.25, x
     return extrude(Face(wire), amount=(x1 - x0), dir=(1, 0, 0))
 
 
-def build_op1_hex_shell(op1_solids, with_sidebuttons=False):
+def build_op1_hex_shell(op1_solids, with_sidebuttons=False, hinge_thickness=0.85, variant_suffix=""):
     """Build symmetric OP1 8k hex shell; optionally include upper-PCB mounts & thumb paddles."""
     t0 = time.time()
-    variant_name = "op1_hex_shell_sidebuttons" if with_sidebuttons else "op1_hex_shell"
-    print(f"[Shell] Building {variant_name}...")
+    variant_name = ("op1_hex_shell_sidebuttons" if with_sidebuttons else "op1_hex_shell") + variant_suffix
+    print(f"[Shell] Building {variant_name} (hinge={hinge_thickness:.2f} mm)...")
     raw_body, _, raw_t_pos = op1_solids
 
     # Shift OP1 vertically to Master Z frame
@@ -415,7 +415,7 @@ def build_op1_hex_shell(op1_solids, with_sidebuttons=False):
     hinge_parts = {}
     for sign in (1.0, -1.0):
         strap = (
-            Box(11.5, 6.2, 0.85)
+            Box(11.5, 6.2, hinge_thickness)
             .rotate(Axis.X, 18.5)
             .rotate(Axis.Y, 14.0 * sign)
             .moved(Location((12.0 * sign, -12.65, 31.20)))
@@ -1109,8 +1109,10 @@ def main():
     pcb = import_step(PCB_STEP)
     pcb_se = import_step(PCB_SE_STEP)
 
-    shell_solid, body_sym = build_op1_hex_shell(op1.solids(), with_sidebuttons=False)
-    shell_sb_solid, _ = build_op1_hex_shell(op1.solids(), with_sidebuttons=True)
+    shell_solid, body_sym = build_op1_hex_shell(op1.solids(), with_sidebuttons=False, hinge_thickness=0.85)
+    shell_sb_solid, _ = build_op1_hex_shell(op1.solids(), with_sidebuttons=True, hinge_thickness=0.85)
+    shell_fdm_solid, _ = build_op1_hex_shell(op1.solids(), with_sidebuttons=False, hinge_thickness=1.02, variant_suffix="_fdm")
+    shell_sb_fdm_solid, _ = build_op1_hex_shell(op1.solids(), with_sidebuttons=True, hinge_thickness=1.02, variant_suffix="_fdm")
     base_solid = build_op1_skeletal_base(body_sym, variant="r1pro")
     lens_solid = build_paw3395_lens_holder(variant="r1pro")
     base_se_solid = build_op1_skeletal_base(body_sym, variant="r1se")
@@ -1119,6 +1121,8 @@ def main():
     parts = {
         "op1_hex_shell": shell_solid,
         "op1_hex_shell_sidebuttons": shell_sb_solid,
+        "op1_hex_shell_fdm": shell_fdm_solid,
+        "op1_hex_shell_sidebuttons_fdm": shell_sb_fdm_solid,
         "op1_skeletal_base": base_solid,
         "paw3395_lens_holder": lens_solid,
         "op1_skeletal_base_r1se": base_se_solid,

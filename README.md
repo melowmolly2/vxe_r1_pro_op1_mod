@@ -14,8 +14,10 @@ All geometries are exported as single-solid valid **B-Rep STEP** files (ideal fo
 
 | Part | STEP File | STL File | Volume | PLA+ (1.24 g/cm³) | ABS / PA12 (1.05 g/cm³) |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| **OP1 Hex Shell (Ultralight)** | `step/op1_hex_shell.step` | `stl/op1_hex_shell.stl` | 9.86 cm³ | 12.23 g | 10.35 g |
-| **OP1 Hex Shell (Side Buttons)** | `step/op1_hex_shell_sidebuttons.step` | `stl/op1_hex_shell_sidebuttons.stl` | 10.47 cm³ | 12.98 g | 10.99 g |
+| **OP1 Hex Shell (Ultralight — MJF `0.85 mm`)** | `step/op1_hex_shell.step` | `stl/op1_hex_shell.stl` | 9.86 cm³ | 12.23 g | 10.35 g |
+| **OP1 Hex Shell (Side Buttons — MJF `0.85 mm`)** | `step/op1_hex_shell_sidebuttons.step` | `stl/op1_hex_shell_sidebuttons.stl` | 10.47 cm³ | 12.98 g | 10.99 g |
+| **OP1 Hex Shell (Ultralight — FDM `1.02 mm`)** | `step/op1_hex_shell_fdm.step` | `stl/op1_hex_shell_fdm.stl` | 9.88 cm³ | 12.25 g | 10.37 g |
+| **OP1 Hex Shell (Side Buttons — FDM `1.02 mm`)** | `step/op1_hex_shell_sidebuttons_fdm.step` | `stl/op1_hex_shell_sidebuttons_fdm.stl` | 10.49 cm³ | 13.00 g | 11.01 g |
 | **Skeletal Base (R1 Pro)** | `step/op1_skeletal_base.step` | `stl/op1_skeletal_base.stl` | 3.83 cm³ | 4.75 g | 4.02 g |
 | **PAW3395 Lens Holder (R1 Pro)** | `step/paw3395_lens_holder.step` | `stl/paw3395_lens_holder.stl` | 1.12 cm³ | 1.39 g | 1.18 g |
 | **Skeletal Base (R1 SE)** | `step/op1_skeletal_base_r1se.step` | `stl/op1_skeletal_base_r1se.stl` | 3.83 cm³ | 4.74 g | 4.02 g |
@@ -37,8 +39,9 @@ All geometries are exported as single-solid valid **B-Rep STEP** files (ideal fo
 
 - **MJF PA12 (Recommended):** Order in **HP Jet Fusion PA12 (bead-blasted, dyed black)**. No supports are needed; all minimum walls (`>= 0.79–0.85 mm`), living hinges (`0.85 mm`), and gaps (`>= 0.90 mm`) are tuned for isotropic PA12. Before threading screws, blow compressed air through every `D = 1.84 mm` M2 pilot hole and its `D = 1.20 mm` powder-drain vent so trapped unsintered powder cannot pack under the screw tip.
 
-| Parameter | `op1_hex_shell` / `op1_hex_shell_sidebuttons` | `op1_skeletal_base` / `_r1se` | `paw3395_lens_holder` / `paw3395se_` |
+| Parameter | `op1_hex_shell` / `_sidebuttons` (`_fdm` for FDM) | `op1_skeletal_base` / `_r1se` | `paw3395_lens_holder` / `paw3395se_` |
 | :--- | :--- | :--- | :--- |
+| **Shell File Choice** | **MJF PA12:** standard files (`0.85 mm` hinge). **FDM:** use **`*_fdm`** (`1.02 mm` layer-fatigue-safe hinge) | Shared for both MJF and FDM | Shared for both MJF and FDM |
 | **Material** | **MJF PA12** (best, dyed black) / **PETG** (FDM) / tough PLA+ (e.g. eSun PLA+) / ABS-ASA (enclosed printer) — *avoid matte/silk PLA, PA-CF/PETG-CF, standard SLA resin, TPU for the living hinges* | **MJF PA12** / PLA+ / PETG / PA-CF | **MJF PA12** (dyed black) / **Black opaque** PETG / PLA+ — required to block LED stray light |
 | **Nozzle / Layer Height (FDM)** | 0.4 mm / **0.12–0.16 mm** | 0.4 mm / **0.16–0.20 mm** | 0.4 mm / **0.12–0.16 mm** |
 | **Wall Loops / Infill (FDM)** | **3 walls**, 100% infill | **3 walls**, 100% infill | **3 walls**, 100% infill |

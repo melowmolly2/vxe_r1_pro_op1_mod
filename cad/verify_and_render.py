@@ -144,9 +144,21 @@ def verify_all():
     failures = []
 
     print("=== 1. STEP & STL INTEGRITY CHECKS ===")
-    pro_parts = ["op1_hex_shell", "op1_hex_shell_sidebuttons", "op1_skeletal_base", "paw3395_lens_holder"]
-    se_parts = ["op1_hex_shell", "op1_hex_shell_sidebuttons", "op1_skeletal_base_r1se", "paw3395se_lens_holder"]
+    pro_parts = ["op1_hex_shell", "op1_hex_shell_sidebuttons", "op1_hex_shell_fdm", "op1_hex_shell_sidebuttons_fdm", "op1_skeletal_base", "paw3395_lens_holder"]
+    se_parts = ["op1_hex_shell", "op1_hex_shell_sidebuttons", "op1_hex_shell_fdm", "op1_hex_shell_sidebuttons_fdm", "op1_skeletal_base_r1se", "paw3395se_lens_holder"]
     all_part_names = pro_parts + ["op1_skeletal_base_r1se", "paw3395se_lens_holder"]
+
+    def _short_tag(pname):
+        return {
+            "op1_hex_shell": "sh",
+            "op1_hex_shell_sidebuttons": "sb",
+            "op1_hex_shell_fdm": "sh_f",
+            "op1_hex_shell_sidebuttons_fdm": "sb_f",
+            "op1_skeletal_base": "bs",
+            "paw3395_lens_holder": "ln",
+            "op1_skeletal_base_r1se": "se_bs",
+            "paw3395se_lens_holder": "se_ln",
+        }.get(pname, pname[:5])
     part_names = ["op1_hex_shell", "op1_skeletal_base", "paw3395_lens_holder"]
     meshes = {}
     manifolds = {}
@@ -193,11 +205,19 @@ def verify_all():
         ("op1_skeletal_base", "paw3395_lens_holder"),
         ("op1_hex_shell_sidebuttons", "op1_skeletal_base"),
         ("op1_hex_shell_sidebuttons", "paw3395_lens_holder"),
+        ("op1_hex_shell_fdm", "op1_skeletal_base"),
+        ("op1_hex_shell_fdm", "paw3395_lens_holder"),
+        ("op1_hex_shell_sidebuttons_fdm", "op1_skeletal_base"),
+        ("op1_hex_shell_sidebuttons_fdm", "paw3395_lens_holder"),
         ("op1_hex_shell", "op1_skeletal_base_r1se"),
         ("op1_hex_shell", "paw3395se_lens_holder"),
         ("op1_skeletal_base_r1se", "paw3395se_lens_holder"),
         ("op1_hex_shell_sidebuttons", "op1_skeletal_base_r1se"),
         ("op1_hex_shell_sidebuttons", "paw3395se_lens_holder"),
+        ("op1_hex_shell_fdm", "op1_skeletal_base_r1se"),
+        ("op1_hex_shell_fdm", "paw3395se_lens_holder"),
+        ("op1_hex_shell_sidebuttons_fdm", "op1_skeletal_base_r1se"),
+        ("op1_hex_shell_sidebuttons_fdm", "paw3395se_lens_holder"),
     ]:
         inter_vol = (manifolds[a] ^ manifolds[b]).volume()
         print(f"  {a} ^ {b}: {inter_vol:.4f} mm^3")
@@ -215,8 +235,7 @@ def verify_all():
         row_vols = []
         for pname in pro_parts:
             iv = (manifolds[pname] ^ pmf).volume()
-            tag = "sb" if "sidebuttons" in pname else pname[:5]
-            row_vols.append(f"{tag}={iv:.4f}")
+            row_vols.append(f"{_short_tag(pname)}={iv:.4f}")
             if iv > 0.01:
                 failures.append(f"Collision {pname} ^ {PCB_NAMES[idx]} = {iv:.4f} mm^3")
         print(f"  {PCB_NAMES[idx]:15s}: " + ", ".join(row_vols))
@@ -234,7 +253,7 @@ def verify_all():
     m_s20.vertices += np.array([0.0, -32.75 + DY_PCB, 10.90 + DZ_PCB])
     s20_mf = to_manifold(m_s20)
     s20_vols = [(manifolds[pn] ^ s20_mf).volume() for pn in pro_parts]
-    print(f"  {'Scroll_20mm_obj':15s}: " + ", ".join(f"{'sb' if 'sidebuttons' in pn else pn[:5]}={v:.4f}" for pn, v in zip(pro_parts, s20_vols)))
+    print(f"  {'Scroll_20mm_obj':15s}: " + ", ".join(f"{_short_tag(pn)}={v:.4f}" for pn, v in zip(pro_parts, s20_vols)))
     for pn, v in zip(pro_parts, s20_vols):
         if v > 0.01:
             failures.append(f"Collision {pn} ^ Scroll_20mm_obj = {v:.4f} mm^3")
@@ -250,14 +269,13 @@ def verify_all():
         row_vols = []
         for pname in se_parts:
             iv = (manifolds[pname] ^ pmf).volume()
-            tag = "sb" if "sidebuttons" in pname else ("se_bs" if "base_r1se" in pname else ("se_ln" if "se_lens" in pname else pname[:5]))
-            row_vols.append(f"{tag}={iv:.4f}")
+            row_vols.append(f"{_short_tag(pname)}={iv:.4f}")
             if iv > 0.01:
                 failures.append(f"R1SE Collision {pname} ^ {PCB_NAMES[idx]} = {iv:.4f} mm^3")
         print(f"  {PCB_NAMES[idx]:15s}: " + ", ".join(row_vols))
 
     s20_se_vols = [(manifolds[pn] ^ s20_mf).volume() for pn in se_parts]
-    print(f"  {'Scroll_20mm_obj':15s}: " + ", ".join(f"{'sb' if 'sidebuttons' in pn else ('se_bs' if 'base_r1se' in pn else ('se_ln' if 'se_lens' in pn else pn[:5]))}={v:.4f}" for pn, v in zip(se_parts, s20_se_vols)))
+    print(f"  {'Scroll_20mm_obj':15s}: " + ", ".join(f"{_short_tag(pn)}={v:.4f}" for pn, v in zip(se_parts, s20_se_vols)))
     for pn, v in zip(se_parts, s20_se_vols):
         if v > 0.01:
             failures.append(f"R1SE Collision {pn} ^ Scroll_20mm_obj = {v:.4f} mm^3")
@@ -270,7 +288,7 @@ def verify_all():
     bat_box = bat_cell_box + bat_wire_box
     print("\n=== 3C. STOCK 502540 ROTATED BATTERY (44x25x5 + 0.5mm MARGIN + WIRE) COLLISION CHECKS ===")
     bat_pro_vols = [(manifolds[pn] ^ bat_box).volume() for pn in pro_parts]
-    print(f"  {'Bat502540_Pro':15s}: " + ", ".join(f"{'sb' if 'sidebuttons' in pn else pn[:5]}={v:.4f}" for pn, v in zip(pro_parts, bat_pro_vols)))
+    print(f"  {'Bat502540_Pro':15s}: " + ", ".join(f"{_short_tag(pn)}={v:.4f}" for pn, v in zip(pro_parts, bat_pro_vols)))
     for pn, v in zip(pro_parts, bat_pro_vols):
         if v > 0.01:
             failures.append(f"Collision {pn} ^ Battery_502540 = {v:.4f} mm^3")
@@ -278,7 +296,7 @@ def verify_all():
     se_pcb_mfs = [to_manifold(pm) for pm in se_pcb_meshes]
     bat_pcb_pro = sum((pmf ^ bat_box).volume() for pmf in pro_pcb_mfs)
     bat_se_vols = [(manifolds[pn] ^ bat_box).volume() for pn in se_parts]
-    print(f"  {'Bat502540_SE':15s}: " + ", ".join(f"{'sb' if 'sidebuttons' in pn else ('se_bs' if 'base_r1se' in pn else ('se_ln' if 'se_lens' in pn else pn[:5]))}={v:.4f}" for pn, v in zip(se_parts, bat_se_vols)))
+    print(f"  {'Bat502540_SE':15s}: " + ", ".join(f"{_short_tag(pn)}={v:.4f}" for pn, v in zip(se_parts, bat_se_vols)))
     for pn, v in zip(se_parts, bat_se_vols):
         if v > 0.01:
             failures.append(f"R1SE Collision {pn} ^ Battery_502540 = {v:.4f} mm^3")
@@ -297,13 +315,14 @@ def verify_all():
     sb_dummy = pcb_spine + pcb_toptab + pcb_arm + con2_box + sb_sw5 + sb_sw4
     print("\n=== 3D. DM119-KEY T-SHAPED DAUGHTERBOARD + CON2 DUMMY ===")
     sb_shell_hit = (sb_dummy ^ manifolds["op1_hex_shell_sidebuttons"]).volume()
+    sb_shell_fdm_hit = (sb_dummy ^ manifolds["op1_hex_shell_sidebuttons_fdm"]).volume()
     sb_pro_hit = sum((sb_dummy ^ pmf).volume() for pmf in pro_pcb_mfs) + (sb_dummy ^ s20_mf).volume()
     sb_se_hit = sum((sb_dummy ^ pmf).volume() for pmf in se_pcb_mfs) + (sb_dummy ^ s20_mf).volume()
     sb_bat_hit = (sb_dummy ^ bat_box).volume()
-    print(f"  Dummy ^ op1_hex_shell_sidebuttons = {sb_shell_hit:.4f} mm^3 | Dummy ^ Bat502540 = {sb_bat_hit:.4f} mm^3")
+    print(f"  Dummy ^ op1_hex_shell_sidebuttons = {sb_shell_hit:.4f} mm^3 | Dummy ^ _fdm = {sb_shell_fdm_hit:.4f} mm^3 | Dummy ^ Bat502540 = {sb_bat_hit:.4f} mm^3")
     print(f"  Dummy ^ Pro_PCBs+Scroll20 = {sb_pro_hit:.4f} mm^3 | Dummy ^ SE_PCBs+Scroll20 = {sb_se_hit:.4f} mm^3")
-    if sb_shell_hit > 0.01 or sb_pro_hit > 0.01 or sb_se_hit > 0.01 or sb_bat_hit > 0.01:
-        failures.append(f"DM119-KEY dummy collision: shell={sb_shell_hit:.4f}, pro={sb_pro_hit:.4f}, se={sb_se_hit:.4f}, bat={sb_bat_hit:.4f}")
+    if sb_shell_hit > 0.01 or sb_shell_fdm_hit > 0.01 or sb_pro_hit > 0.01 or sb_se_hit > 0.01 or sb_bat_hit > 0.01:
+        failures.append(f"DM119-KEY dummy collision: shell={sb_shell_hit:.4f}, shell_fdm={sb_shell_fdm_hit:.4f}, pro={sb_pro_hit:.4f}, se={sb_se_hit:.4f}, bat={sb_bat_hit:.4f}")
 
     print("\n=== 4. FUNCTIONAL DIMENSION & LINE-OF-SIGHT CHECKS ===")
     m_shell = meshes["op1_hex_shell"]
